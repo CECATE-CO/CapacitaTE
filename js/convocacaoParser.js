@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Parser de Ofícios de Convocação
- * Versão: v.4.4.6
+ * Versão: v.4.4.7
  */
 
 class ConvocacaoParser {

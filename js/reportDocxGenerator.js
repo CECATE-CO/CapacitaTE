@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Gerador de Relatório Institucional em Formato DOCX (Word)
- * Versão: v.4.4.6
+ * Versão: v.4.4.7
  */
 
 // Fonte do texto do relatório Word (escolhida pelo usuário na Etapa 8; padrão institucional Times New Roman)
@@ -609,7 +609,8 @@ class ReportDocxGenerator {
 
   /**
    * Constrói dinamicamente os tópicos do sumário, índice de figuras e índice de tabelas
-   * com os títulos exatos do presente relatório e suas páginas correspondentes de forma precisa
+   * com os títulos do relatório e estimativas de página para a prévia.
+   * A paginação definitiva depende do motor de documentos no servidor.
    */
   buildReportIndices(training, metrics, chartsData = {}) {
     chartsData = chartsData || {};
@@ -4523,7 +4524,14 @@ class ReportDocxGenerator {
    * Gera e dispara o download do arquivo .docx institucional formatado
    */
   async generateAndDownload(training, metrics, chartsData = {}) {
-    const blob = await this.generateDocxBlob(training, metrics, chartsData);
+    let blob = await this.generateDocxBlob(training, metrics, chartsData);
+    if (!blob) throw new Error('Não foi possível gerar o documento Word.');
+    const finalizer = window.reportFinalizer;
+    if (finalizer?.getUrl()) {
+      window.app?.showToast('Calculando páginas e atualizando o sumário e os índices...', 'info');
+    }
+    const result = finalizer ? await finalizer.finalize(blob) : { blob, finalized: false };
+    blob = result.blob;
     if (blob) {
       const coverInfo = this.formatCoverTrainingInfo(training);
       const url = URL.createObjectURL(blob);
@@ -4536,6 +4544,10 @@ class ReportDocxGenerator {
       URL.revokeObjectURL(url);
       console.log('Download do .docx gerado com sucesso!');
     }
+    window.app?.showToast(result.finalized
+      ? 'Relatório baixado com sumário e índices atualizados!'
+      : 'Relatório baixado com páginas estimadas. A finalização dos índices no servidor ainda não foi ativada.',
+    result.finalized ? 'success' : 'warning');
     return blob;
   }
 

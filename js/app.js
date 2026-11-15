@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Controlador Geral da Aplicação (Wizard, UI e Integração de Módulos)
- * Versão: v.4.4.6
+ * Versão: v.4.4.7
  */
 
 window.icons = {
@@ -42,7 +42,7 @@ class CapacitaTEApp {
     this.currentTeamFilter = 'all';
     this.currentMasterTeamFilter = 'all';
     this.memberToDelete = null;
-    this.version = 'v.4.4.6';
+    this.version = 'v.4.4.7';
   }
 
   /**
@@ -10742,7 +10742,6 @@ class CapacitaTEApp {
       }
 
       await window.reportDocxGenerator.generateAndDownload(this.currentTraining, this.metrics, imagesData);
-      this.showToast('Documento Word (.docx) baixado com sucesso!', 'success');
     } catch (err) {
       console.error('Erro ao gerar documento Word (.docx):', err);
       this.showToast('Erro ao gerar documento Word: ' + (err.message || 'Falha inesperada'), 'error');
@@ -11290,7 +11289,12 @@ class CapacitaTEApp {
       }
       const metrics = window.statsEngine.calculateAllMetrics(full);
       this.showToast('Gerando arquivo Word (.docx)...');
-      await window.reportDocxGenerator.generateAndDownload(full, metrics);
+      try {
+        await window.reportDocxGenerator.generateAndDownload(full, metrics);
+      } catch (err) {
+        console.error('Erro ao gerar documento Word (.docx):', err);
+        this.showToast('Erro ao gerar documento Word: ' + (err.message || 'Falha inesperada'), 'error');
+      }
     }
   }
 

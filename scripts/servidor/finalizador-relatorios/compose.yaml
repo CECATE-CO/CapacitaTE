@@ -1,0 +1,22 @@
+services:
+  report-finalizer:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:8080"
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?Informe o gateway HTTPS do Supabase}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Informe a chave publica}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Informe as origens HTTPS do site}
+    read_only: true
+    tmpfs:
+      - /tmp:size=768m,mode=1777
+    volumes:
+      - ./fonts:/usr/local/share/fonts/capacitate:ro
+    mem_limit: 1536m
+    cpus: 2
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

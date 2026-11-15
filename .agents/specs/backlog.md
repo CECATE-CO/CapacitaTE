@@ -5,8 +5,28 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 08/11/2026 · versão **v.4.4.6** · branch de trabalho `develop` (cada versão também é
-sincronizada na `main`, que é o site publicado no GitHub Pages).
+Última atualização: 15/11/2026 · versão **v.4.4.7** · branch ativa desta alteração: `main`.
+
+**v.4.4.7 — integração de finalização dos índices (PENDENTE DE ATIVAÇÃO):** a paginação do gerador
+era uma estimativa por alturas fixas; `updateFields` já existia e apenas delegava a atualização ao Word.
+Por decisão do usuário, a solução deve funcionar exclusivamente pelo site, sem componente local.
+Preparado serviço Docker/Linux autenticado pelo Supabase, com LibreOffice para medir os marcadores,
+convergência de paginação e atualização apenas dos caches PAGEREF no DOCX original, preservando o layout.
+`reportFinalizer.js` aguarda esse serviço nos dois caminhos de download; falhas de um serviço configurado
+impedem entregar um arquivo não confirmado. Sem `APP_ENV.REPORT_FINALIZER_URL`, o download anterior continua
+disponível com aviso de páginas estimadas. **O problema em produção ainda depende de publicar o serviço,
+instalar as mesmas fontes e configurar essa URL no site.** Instruções em
+`scripts/servidor/finalizador-relatorios/README.md`. Sem acesso à VPS nesta sessão; Docker/LibreOffice Linux
+indisponíveis neste Windows. Validação do motor na VPS e conferência visual no Word pendentes; motores
+diferentes podem divergir na paginação. Não apresentar a integração como correção já ativa em produção.
+
+Validações desta versão: 34/34 testes do núcleo, 16/16 de formulários, 11/11 testes Python
+(pacote/estabilização/API com motor simulado), testes JS do finalizador e bloqueio do download em falhas,
+sintaxe dos scripts, geração sintética curta (14 referências) e extensa (23 referências, 9 figuras).
+O Word instalado mediu 15 páginas no relatório curto: havia 3 divergências nos 14 PAGEREF estimados;
+a atualização dos caches com esse mapa foi validada sem reformatar o pacote. A renderização visual
+não foi concluída: LibreOffice ausente e exportação PDF do Word bloqueou, sendo interrompida;
+a instância de teste foi encerrada. Avisos usam o componente toast e os estilos claro/escuro existentes.
 
 ---
 
