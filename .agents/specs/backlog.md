@@ -5,7 +5,12 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 15/11/2026 · versão **v.4.4.7** · branch ativa desta alteração: `main`.
+Última atualização: 15/11/2026 · versão **v.4.4.8** · branch ativa desta alteração: `main`.
+
+**v.4.4.8:** por solicitação do usuário, `.env.example` foi restaurado integralmente ao conteúdo
+anterior à integração do finalizador (base `1ef145a`). As demais alterações do relatório foram
+preservadas. Rodapés e cabeçalhos JS atualizados conforme as regras. Conferida igualdade byte a
+byte do arquivo restaurado. Mantido somente commit local, sem push, conforme decisão do usuário.
 
 **v.4.4.7 — integração de finalização dos índices (PENDENTE DE ATIVAÇÃO):** a paginação do gerador
 era uma estimativa por alturas fixas; `updateFields` já existia e apenas delegava a atualização ao Word.

@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Client Único do Supabase (compartilhado pelo painel e pelos módulos)
- * Versão: v.4.4.7
+ * Versão: v.4.4.8
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
