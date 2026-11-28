@@ -79,7 +79,7 @@ git clone -q --depth 1 https://github.com/CECATE-CO/CapacitaTE "$WORK/capacitate
 mkdir -p "$DIR"
 cp -r "$WORK/supabase/docker/." "$DIR/"
 cp "$DIR/.env.example" "$DIR/.env"
-cp -r "$WORK/capacitate/supabase/functions/enviar-confirmacao" "$WORK/capacitate/supabase/functions/admin-invite-user" "$DIR/volumes/functions/"
+cp -r "$WORK/capacitate/supabase/functions/enviar-confirmacao" "$WORK/capacitate/supabase/functions/enviar-certificados" "$WORK/capacitate/supabase/functions/admin-invite-user" "$DIR/volumes/functions/"
 
 # 3. Segredos novos e configuração
 say "Gerando chaves e configurando"
@@ -160,6 +160,7 @@ PSQL=(docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" db psql -h local
 "${PSQL[@]}" < "$WORK/capacitate/supabase/migrations/0005_rls_endurecida.sql"
 "${PSQL[@]}" <<'SQL'
 update public.app_settings set value = 'http://kong:8000/functions/v1/enviar-confirmacao' where key = 'confirmation_function_url';
+update public.app_settings set value = 'http://kong:8000/functions/v1/enviar-certificados' where key = 'certificates_function_url';
 insert into public.app_settings(key, value) values ('rate_limit_enabled', 'true') on conflict (key) do update set value = 'true';
 notify pgrst, 'reload schema';
 SQL

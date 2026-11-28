@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Login, Sessão, Perfil e Permissões do Usuário Atual (Supabase Auth)
- * Versão: v.4.4.8
+ * Versão: v.4.5.3
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
