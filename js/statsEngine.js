@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Motor de Estatísticas e Análise de Dados
- * Versão: v.4.4.8
+ * Versão: v.4.5.3
  */
 
 class StatsEngine {

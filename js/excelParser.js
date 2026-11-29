@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Processador e Analisador de Planilhas Excel
- * Versão: v.4.4.8
+ * Versão: v.4.5.3
  */
 
 class ExcelParser {

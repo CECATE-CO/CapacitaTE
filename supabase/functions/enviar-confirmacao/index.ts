@@ -9,6 +9,8 @@
 //
 // Segredos (Edge Functions > Secrets): GMAIL_USER (login do Gmail), GMAIL_APP_PASSWORD (senha de app de 16 letras)
 // e, opcional, MAIL_FROM (padrão: "CECATE Centro-Oeste <cecate@ufg.br>").
+// Avaliação: se a pessoa tem presença (certificado gerado, migração 0007), o e-mail leva o link do certificado e o
+// certificado fica marcado como enviado (a rodada da enviar-certificados não repete).
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem no ambiente das Edge Functions.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import nodemailer from 'npm:nodemailer@6.9.16';
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
   const contacts = cfg.contacts || {};
   const first = String(row.full_name || '').split(/\s+/)[0] || 'participante';
 
-  let subject = ''; let html = '';
+  let subject = ''; let html = ''; let certificateId = '';
   if (table === 'registrations') {
     const waitlist = row.answers && row.answers.waitlist;
     subject = `Inscrição recebida – ${cap}`;
@@ -84,11 +86,28 @@ Deno.serve(async (req) => {
       [['Dia', fmtDay(row.session_key)], ['Registrada em', fmtDateTime(row.submitted_at)], ['Nome', row.full_name], ['Município', row.municipality], ['Local', local]],
       'Nos outros dias da capacitação, registre a presença novamente pelo mesmo QR Code.', contacts);
   } else {
-    subject = `Obrigado pela avaliação – ${cap}`;
-    html = layout('Avaliação recebida',
-      `Olá, ${esc(first)}! Obrigado por avaliar a <strong>${esc(cap)}</strong>. As suas respostas ajudam o CECATE a melhorar as próximas formações.`,
-      [['Protocolo', protocol(row.id)], ['Nome', row.full_name], ['Enviada em', fmtDateTime(row.submitted_at)]],
-      'Acompanhe as próximas ações do CECATE Centro-Oeste pelo Instagram e pelo site.', contacts);
+    // Certificado: existe quando a presença foi registrada (tabela certificates da migração 0007; sem ela, segue sem link)
+    const [{ data: cert }, { data: att }, { data: base }] = await Promise.all([
+      db.from('certificates').select('id, code').eq('training_id', row.training_id).eq('cpf', row.cpf).maybeSingle(),
+      db.from('attendance').select('id').eq('training_id', row.training_id).eq('cpf', row.cpf).limit(1),
+      db.from('app_settings').select('value').eq('key', 'public_base_url').maybeSingle()
+    ]);
+    if (cert && att && att.length) {
+      certificateId = cert.id;
+      const url = `${String((base && base.value) || 'https://mathmorato.github.io/CapacitaTE').replace(/\/+$/, '')}/publico/certificado.html?c=${cert.code}`;
+      subject = `Seu certificado – ${cap}`;
+      html = layout('Avaliação recebida: seu certificado está liberado',
+        `Olá, ${esc(first)}! Obrigado por avaliar a <strong>${esc(cap)}</strong>. Com a avaliação, o seu certificado foi liberado.`,
+        [['Protocolo', protocol(row.id)], ['Nome', row.full_name], ['Enviada em', fmtDateTime(row.submitted_at)]],
+        `<a href="${esc(url)}" style="display:inline-block; background:#F6A800; color:#202020; text-decoration:none; font-weight:bold; padding:12px 22px; border-radius:8px;">Baixar meu certificado</a>` +
+          `<br><span style="font-size:12px; color:#555;">Se o botão não funcionar, copie e cole no navegador: <span style="word-break:break-all;">${esc(url)}</span></span>`, contacts);
+    } else {
+      subject = `Obrigado pela avaliação – ${cap}`;
+      html = layout('Avaliação recebida',
+        `Olá, ${esc(first)}! Obrigado por avaliar a <strong>${esc(cap)}</strong>. As suas respostas ajudam o CECATE a melhorar as próximas formações.`,
+        [['Protocolo', protocol(row.id)], ['Nome', row.full_name], ['Enviada em', fmtDateTime(row.submitted_at)]],
+        'O certificado é liberado para quem registrou presença na capacitação. Acompanhe as próximas ações do CECATE Centro-Oeste pelo Instagram e pelo site.', contacts);
+    }
   }
 
   const user = Deno.env.get('GMAIL_USER');
@@ -113,6 +132,7 @@ Deno.serve(async (req) => {
   }
 
   await db.from(table).update({ answers: Object.assign({}, row.answers || {}, { email_sent_at: new Date().toISOString() }) }).eq('id', row.id);
+  if (certificateId) await db.from('certificates').update({ email_sent_at: new Date().toISOString(), email_status: 'enviado' }).eq('id', certificateId);
   await db.from('audit_log').insert({ action: 'email.sent', module_key: TABLES[table], training_id: row.training_id, target: protocol(row.id) });
   return json({ ok: true });
 });
