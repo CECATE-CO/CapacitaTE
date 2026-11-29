@@ -658,21 +658,8 @@
       res.waitlist ? alertBox('As vagas do seu município nesta categoria já foram preenchidas. Sua inscrição ficou em lista de espera e a equipe do CECATE entrará em contato.', 'info') : null,
       el('dl', {}, receiptLines(res).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
       el('p', { class: 'pub-help', text: 'Guarde este comprovante.' }),
-      el('div', { class: 'pub-actions' }, el('button', { type: 'button', class: 'pub-btn pub-btn-primary', text: 'Salvar comprovante (PDF)', onclick: () => savePdf(title, res) })),
-      MODULE === 'avaliacao' ? certificateBlock(res) : null
+      el('div', { class: 'pub-actions' }, el('button', { type: 'button', class: 'pub-btn pub-btn-primary', text: 'Salvar comprovante (PDF)', onclick: () => savePdf(title, res) }))
     ])));
-  }
-
-  // Avaliação enviada: o certificado fica liberado para quem registrou presença (migração 0007)
-  function certificateBlock(res) {
-    if (res.certificate_code) {
-      return el('div', { style: 'margin-top:1.25rem;' }, [
-        alertBox('Seu certificado está liberado.', 'success'),
-        el('div', { class: 'pub-actions', style: 'margin-top:0.6rem;' }, el('a', { class: 'pub-btn pub-btn-primary', href: `certificado.html?c=${encodeURIComponent(res.certificate_code)}`, text: 'Baixar meu certificado' }))
-      ]);
-    }
-    return el('p', { class: 'pub-help' }, ['O certificado é liberado para quem registrou presença na capacitação. Consulte depois em ',
-      el('a', { href: 'certificado.html', text: 'Meus certificados' }), '.']);
   }
 
   function showAttendanceOk(res) {

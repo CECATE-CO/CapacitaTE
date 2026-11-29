@@ -1,88 +1,10 @@
 /**
  * CapacitaTE - Módulo Avaliação (formulário, taxa de resposta, médias por item e respostas)
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 (function () {
   const F = CapacitaTE.formModules;
-
-  /**
-   * Certificados da capacitação (migração 0007): gerados na presença, liberados na hora em que a pessoa avalia
-   * (o link vai no e-mail de confirmação da avaliação). Quem não avaliou recebe, ao fim da capacitação, o lembrete
-   * com o link da avaliação. "Enviar agora" antecipa a rodada de hora em hora.
-   */
-  async function certificatesSection(c, training, presentCpfs, evals, canEdit) {
-    const { el } = c;
-    const box = el('div', { class: 'glass-card forms-section' });
-    const { data, error } = await c.client().from('certificates').select('id, code, cpf, full_name, email_sent_at, email_status, reminder_sent_at, created_at').eq('training_id', training.id).order('full_name');
-    if (error) {
-      box.append(el('h3', { class: 'forms-section-title', text: 'Certificados' }),
-        el('p', { class: 'admin-muted', text: /certificates|schema cache|does not exist|PGRST20/i.test(error.message || '') ? 'A migração 0007 (certificados) ainda não foi aplicada no Supabase.' : c.errMsg(error) }));
-      return box;
-    }
-    const evaluated = new Set(evals.map(e => e.cpf));
-    const certs = (data || []).map(x => Object.assign(x, { ok: presentCpfs.has(x.cpf) && evaluated.has(x.cpf) }));
-    const liberados = certs.filter(x => x.ok).length;
-    const listBox = el('div');
-    let term = '';
-    const status = (x) => {
-      if (!presentCpfs.has(x.cpf)) return el('span', { class: 'cert-status-wait', text: 'Presença removida' });
-      return x.ok ? el('span', { class: 'cert-status-ok', text: 'Liberado' }) : el('span', { class: 'cert-status-wait', text: 'Aguardando avaliação' });
-    };
-    const mail = (x) => {
-      if (x.ok) {
-        if (x.email_status === 'enviado') return `Certificado enviado em ${c.fmtDateTime(x.email_sent_at)}`;
-        if (x.email_status === 'erro') return 'Falha no envio (nova tentativa na próxima hora)';
-        return 'Certificado na fila de envio';
-      }
-      if (!presentCpfs.has(x.cpf)) return '—';
-      return x.reminder_sent_at ? `Lembrete da avaliação enviado em ${c.fmtDateTime(x.reminder_sent_at)}` : 'Lembrete da avaliação sai ao fim da capacitação';
-    };
-    const download = async (x, btn) => {
-      btn.disabled = true;
-      try {
-        const res = await c.client().rpc('public_certificate', { p_code: x.code });
-        if (res.error) throw res.error;
-        if (!res.data || !res.data.available) throw new Error((res.data && res.data.reason) || 'Certificado ainda não liberado.');
-        await CapacitaTE.certificatePdf.download(res.data);
-      } catch (err) { c.toast(c.errMsg(err), 'error'); }
-      finally { btn.disabled = false; }
-    };
-    const draw = () => {
-      listBox.textContent = '';
-      const rows = certs
-        .filter(x => !term || `${x.full_name || ''}`.toLowerCase().includes(term))
-        .map(x => el('tr', {}, [
-          el('td', { text: x.full_name || '—' }),
-          el('td', { text: c.maskCpf(x.cpf) }),
-          el('td', {}, status(x)),
-          el('td', { class: 'admin-muted', text: mail(x) }),
-          el('td', { class: 'perm-col' }, x.ok ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Baixar', onclick: (e) => download(x, e.currentTarget) }) : null)
-        ]));
-      listBox.append(c.table(['Nome', 'CPF', 'Situação', 'E-mail', ''], rows, term ? 'Nada encontrado.' : 'Nenhum certificado ainda: eles são gerados quando a presença é registrada.'));
-    };
-    const publicPage = `${CapacitaTE.config.getPublicBaseUrl()}/publico/certificado.html`;
-    const sendBtn = canEdit ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Enviar e-mails pendentes agora', onclick: async (e) => {
-      const btn = e.currentTarget; btn.disabled = true;
-      try {
-        const { error: err } = await c.client().rpc('staff_send_certificate_emails');
-        if (err) throw err;
-        c.toast('Pedido enviado. Os certificados pendentes e os lembretes da avaliação (capacitações já terminadas) saem em instantes, até 15 por rodada.', 'success');
-      } catch (err) { c.toast(c.errMsg(err), 'error'); }
-      finally { btn.disabled = false; }
-    } }) : null;
-    box.append(
-      el('div', { class: 'forms-toolbar' }, [el('h3', { class: 'forms-section-title', text: `Certificados (${liberados} liberados de ${certs.length})` }), c.searchBox(v => { term = v; draw(); }, 'Buscar por nome')]),
-      el('p', { class: 'admin-muted', style: 'margin:0 0 0.7rem;' }, [
-        'O certificado é gerado na presença e liberado na hora em que a pessoa responde à avaliação: o link vai no e-mail de confirmação da avaliação. Quem tem presença e não avaliou recebe, a partir das 18h do último dia da capacitação, um e-mail com o link da avaliação (último passo para o certificado). As pessoas também baixam pelo CPF em ',
-        el('a', { href: publicPage, target: '_blank', rel: 'noopener', class: 'cert-link', text: publicPage }), '.'
-      ]),
-      sendBtn ? el('div', { class: 'admin-actions', style: 'margin-bottom:0.7rem;' }, sendBtn) : null,
-      listBox
-    );
-    draw();
-    return box;
-  }
 
   F.register({
     key: 'avaliacao',
@@ -196,7 +118,6 @@
         listBox
       ]));
       draw();
-      body.append(await certificatesSection(c, training, presentCpfs, evals, canEdit));
       const trash = await c.trashSection('evaluations', 'avaliações');
       if (trash) body.append(trash);
     }

@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Dados Oficiais da Equipe do Projeto (UFG & FNDE)
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 window.OFFICIAL_PRONOUNS = [

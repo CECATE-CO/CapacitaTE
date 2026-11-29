@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Catálogo Oficial de Estrutura de Cursos
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 window.DEFAULT_COURSE_STRUCTURE = [

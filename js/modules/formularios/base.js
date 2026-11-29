@@ -2,7 +2,7 @@
  * CapacitaTE - Base das telas internas dos formulários (Inscrição, Presença e Avaliação)
  * Escolha da capacitação, criação e configuração do formulário, abrir/encerrar/agendar, link público e QR Code,
  * troca de link e listas de respostas. Cada módulo registra-se com CapacitaTE.formModules.register(...).
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 (function () {
@@ -426,53 +426,31 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
   function addMunicipalityBox(ctx, form) {
     const t = ctx.training;
     const ufs = [...new Set((window.IBGE_DATA || []).map(m => m.u))].sort();
-    const ALL = '__todos__'; // valor das opções "Todos os estados" / "Todos os municípios"
-    const uf = el('select', { class: 'form-control', id: 'mun-uf', style: 'max-width:190px;', 'aria-label': 'UF' }, [el('option', { value: '', text: 'Selecionar UF' }), ...ufs.map(u => el('option', { value: u, text: u })), el('option', { value: ALL, text: 'Todos os estados' })]);
+    const uf = el('select', { class: 'form-control', id: 'mun-uf', style: 'max-width:150px;', 'aria-label': 'UF' }, [el('option', { value: '', text: 'Selecionar UF' }), ...ufs.map(u => el('option', { value: u, text: u }))]);
     uf.value = ''; // começa sem UF escolhida
     const city = el('select', { class: 'form-control', style: 'max-width:320px;', 'aria-label': 'Cidade' });
-    const haveSet = () => new Set((t.municipalities || []).map(m => String(m.ibgeCode || m.ibge || '')));
     const fill = () => {
-      const have = haveSet();
+      const have = new Set((t.municipalities || []).map(m => String(m.ibgeCode || m.ibge || '')));
       city.textContent = '';
       city.disabled = !uf.value;
-      if (uf.value === ALL) { city.append(el('option', { value: ALL, text: 'Todos os municípios do país' })); return; }
       city.append(el('option', { value: '', text: uf.value ? 'Escolha a cidade...' : 'Selecione a UF primeiro' }));
-      if (uf.value) {
-        city.append(el('option', { value: ALL, text: 'Todos os municípios do estado' }));
-        (window.IBGE_DATA || []).filter(m => m.u === uf.value && !have.has(String(m.c))).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'))
-          .forEach(m => city.append(el('option', { value: String(m.c), text: m.n })));
-      }
+      if (uf.value) (window.IBGE_DATA || []).filter(m => m.u === uf.value && !have.has(String(m.c))).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'))
+        .forEach(m => city.append(el('option', { value: String(m.c), text: m.n })));
     };
     uf.addEventListener('change', fill); fill();
-    const newMun = (m, i) => ({ id: `mun_add_${Date.now()}_${i}`, ibgeCode: String(m.c), name: m.n, uf: m.u, distanceKm: distanceFromSede(t, m.n, m.u), isSummoned: true, isSede: false,
-      inscribedCACS: 2, inscribedGestores: 2, inscribedTotal: 4, presentCACS: 0, presentGestores: 0, presentTotal: 0 });
     const btn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Adicionar cidade', onclick: async () => {
+      const m = (window.IBGE_DATA || []).find(x => String(x.c) === city.value);
       if (!uf.value) return toast('Selecione a UF.', 'warning');
-      const bulk = city.value === ALL;
-      let toAdd;
-      if (bulk) {
-        const have = haveSet();
-        toAdd = (window.IBGE_DATA || []).filter(x => (uf.value === ALL || x.u === uf.value) && !have.has(String(x.c)));
-        const where = uf.value === ALL ? 'do país' : `de ${uf.value}`;
-        if (!toAdd.length) return toast(`Todos os municípios ${where} já estão na lista.`, 'warning');
-        if (!window.confirm(`Adicionar ${toAdd.length} município(s) ${where} à lista de cidades convidadas?`)) return;
-      } else {
-        const m = (window.IBGE_DATA || []).find(x => String(x.c) === city.value);
-        if (!m) return toast('Escolha a cidade.', 'error');
-        toAdd = [m];
-      }
+      if (!m) return toast('Escolha a cidade.', 'error');
       btn.disabled = true;
-      const done = bulk ? showBusy(`Adicionando ${toAdd.length} município(s)...`) : null;
       try {
         if (!t.municipalities) t.municipalities = [];
-        t.municipalities.push(...toAdd.map(newMun));
-        const label = bulk ? `${toAdd.length} município(s) ${uf.value === ALL ? 'do país' : 'de ' + uf.value}` : `${toAdd[0].n}/${toAdd[0].u}`;
-        await window.db.saveTrainingFull(t, `Cidade(s) adicionada(s) pelo painel de vagas: ${label}`);
+        t.municipalities.push({ id: `mun_add_${Date.now()}`, ibgeCode: String(m.c), name: m.n, uf: m.u, distanceKm: distanceFromSede(t, m.n, m.u), isSummoned: true, isSede: false,
+          inscribedCACS: 2, inscribedGestores: 2, inscribedTotal: 4, presentCACS: 0, presentGestores: 0, presentTotal: 0 });
+        await window.db.saveTrainingFull(t, `Cidade adicionada pelo painel de vagas: ${m.n}/${m.u}`);
         await updateForm(form, { config: Object.assign({}, form.config, { municipalities: trainingMunicipalities(t) }) }, 'form.config');
-        if (done) await done(`${label} adicionado(s). O formulário já mostra as cidades.`);
-        else toast(`${toAdd[0].n} adicionada. O formulário já mostra a cidade.`, 'success');
-        ctx.rerender();
-      } catch (err) { if (done) await done(); toast(errMsg(err), 'error'); btn.disabled = false; }
+        toast(`${m.n} adicionada. O formulário já mostra a cidade.`, 'success'); ctx.rerender();
+      } catch (err) { toast(errMsg(err), 'error'); btn.disabled = false; }
     } });
     // Importar por planilha: mesma janela do assistente (conferência, distâncias, marcar municípios, carregamento e confirmação)
     const openSheetImport = () => window.app.openImportMunicipalitiesModal('painel', t, async () => {

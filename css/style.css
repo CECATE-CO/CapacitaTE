@@ -4752,37 +4752,3 @@ body.light-theme .forms-counter { color: var(--accent-primary-hover); }
 .data-table.table-compact th, .data-table.table-compact td { text-align: center; }
 .busy-bar span { animation: none; left: 0; width: 0; transition: width 0.12s linear; }
 .busy-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
-
-/* Painel de vagas: caixa de rolagem própria para listas longas de municípios (cabeçalho e total fixos) */
-.vagas-scroll .data-table-container {
-  max-height: 420px;
-  overflow: auto !important;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-.vagas-scroll .data-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--bg-secondary);
-}
-.vagas-scroll .data-table tr.forms-row-total td {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border-color);
-}
-
-/* Administração › Certificados: assinaturas lado a lado e prévia da imagem sobre "papel" branco nos dois temas */
-.cert-signers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
-.cert-signer { margin: 0; }
-.cert-sign-preview {
-  display: flex; align-items: center; justify-content: center;
-  min-height: 96px; padding: 0.6rem; border-radius: var(--radius-md);
-  background: #ffffff; border: 1px solid var(--border-color); color: #5c5c5c; font-size: 0.85rem;
-}
-.cert-sign-preview img { max-width: 100%; max-height: 90px; object-fit: contain; }
-.cert-status-ok { color: var(--accent-emerald-text); font-weight: 600; }
-.cert-status-wait { color: var(--text-muted); }
-.cert-link { color: var(--accent-gold-text); word-break: break-all; }

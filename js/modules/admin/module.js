@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Administração (usuários, permissões e auditoria; só para admins)
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 (function () {
@@ -70,7 +70,6 @@
     { key: 'permissoes', title: 'Permissões' },
     { key: 'pessoas', title: 'Pessoas' },
     { key: 'importar', title: 'Importar base' },
-    { key: 'certificados', title: 'Certificados' },
     { key: 'auditoria', title: 'Auditoria' }
   ];
 
@@ -80,7 +79,7 @@
 
     const header = el('div', { style: 'margin-bottom:1.25rem;' }, [
       el('h2', { style: 'display:flex; align-items:center; gap:0.5rem; margin:0;', text: 'Administração' }),
-      el('p', { style: 'color:var(--text-secondary); font-size:0.95rem; margin:0.25rem 0 0 0;', text: 'Usuários, permissões por módulo, modelo do certificado e trilha de auditoria.' })
+      el('p', { style: 'color:var(--text-secondary); font-size:0.95rem; margin:0.25rem 0 0 0;', text: 'Usuários, permissões por módulo e trilha de auditoria.' })
     ]);
     const tabs = el('div', { class: 'admin-tabs', role: 'tablist' }, TABS.map(t =>
       el('a', { href: `#admin/${t.key}`, class: `btn btn-sm ${t.key === tab ? 'btn-primary' : 'btn-secondary'}`, role: 'tab', 'aria-selected': String(t.key === tab), text: t.title })
@@ -98,7 +97,7 @@
 
     body.appendChild(el('p', { class: 'admin-muted', text: 'Carregando...' }));
     try {
-      const views = { usuarios: CapacitaTE.adminViews.usuarios, permissoes: CapacitaTE.adminViews.permissoes, auditoria: CapacitaTE.adminViews.auditoria, pessoas: CapacitaTE.adminViews.pessoas, importar: CapacitaTE.adminViews.importar, certificados: CapacitaTE.adminViews.certificados };
+      const views = { usuarios: CapacitaTE.adminViews.usuarios, permissoes: CapacitaTE.adminViews.permissoes, auditoria: CapacitaTE.adminViews.auditoria, pessoas: CapacitaTE.adminViews.pessoas, importar: CapacitaTE.adminViews.importar };
       await views[tab](body);
     } catch (err) {
       body.textContent = '';

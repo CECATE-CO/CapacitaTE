@@ -5,45 +5,7 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 28/11/2026 · versão **v.4.5.3** · branch ativa desta alteração: `main`.
-
-**v.4.5.3:** Administração › Certificados abre em "modo de pré-visualização" com o modelo padrão quando a 0007 ainda não foi aplicada (PDF de exemplo funciona; Salvar bloqueado).
-
-**v.4.5.2 — ajustes dos certificados pedidos pelo usuário:** (a) capacitações antigas não ganham certificado (a 0007
-não faz mais a carga das presenças antigas); (b) quem avalia recebe o certificado na hora: o e-mail de confirmação da
-avaliação (`enviar-confirmacao`) leva o link e marca o certificado como enviado; a rodada horária só cobre quem ficou de
-fora (15 min depois da avaliação); (c) quem tem presença e não avaliou recebe, a partir das 18h do último dia (até 30
-dias), um lembrete "falta a avaliação" com o link do formulário de avaliação aberto (`_pending_certificate_reminders`,
-colunas `reminder_sent_at`/`reminder_attempts`, um por pessoa). As regras de 'v.4.5.1' abaixo valem com estas mudanças.
-
-**v.4.5.1 — Certificados (pedido do usuário, AGUARDANDO TESTE LOCAL E MIGRAÇÃO):**
-- Regras combinadas: a presença gera o certificado (gatilho `attendance_issue_certificate`); o download só é liberado
-  depois da avaliação; quem avaliou recebe o link por e-mail quando a capacitação termina (18h do último dia previsto,
-  janela de 30 dias, até 15 por hora, pg_cron `capacitate-certificados`); qualquer pessoa baixa pelo CPF + data de
-  nascimento (ou e-mail do cadastro) em `publico/certificado.html`; `?c=<código>` valida e baixa (URL e QR no PDF).
-- Migração **0007_certificados.sql (pendente: o usuário precisa rodar)**: `certificate_templates` (versões do modelo),
-  `certificates` (código 32 hex, `template_id`, controle de e-mail), RPCs `public_certificate`, `public_certificate_check`,
-  `public_certificates_by_cpf`, `admin_save_certificate_template`, `staff_send_certificate_emails`; `public_submit_evaluation`
-  passa a devolver `certificate_code`.
-  Acrescentada ao fim de `supabase/schema.sql`; o instalador do servidor copia a função nova e ajusta a URL.
-- Edge Function **`enviar-certificados` (pendente: publicar com Verify JWT desligado)**; usa os segredos do Gmail já
-  existentes e o segredo `certificates_cron_secret` de `app_settings`.
-- PDF no navegador, sem biblioteca: `js/core/certificatePdf.js` (Times/Helvetica WinAnsi com tabelas de largura,
-  negrito com `**`, assinaturas PNG com SMask, QR vetorial). Fundo em `assets/certificado/fundo.js` (JPEG base64,
-  carregado sob demanda para funcionar também com o painel aberto do computador), feito do certificado modelo
-  enviado pelo usuário, com o trecho dos nomes de quem assina apagado (agora os nomes vêm do modelo).
-- Painel: Administração › **Certificados** (texto com campos {nome} {data} {municipio} {numero} {carga_horaria},
-  cidade, carga horária padrão, até 3 assinaturas com envio de imagem — fundo branco removido e bordas recortadas no
-  navegador —, tamanho e posição, PDF de exemplo, "aplicar aos já emitidos"); Avaliação ganhou a seção Certificados
-  (situação, e-mail, baixar, "Enviar e-mails pendentes agora"). A tela de avaliação enviada mostra "Baixar meu certificado".
-- As imagens das assinaturas **não** vão para o repositório: o admin envia pelo painel (ficam no banco).
-- Validado: SQL com pglast (50 comandos, 10 funções plpgsql), PDF gerado no Edge headless com as assinaturas reais
-  (Daniela/FNDE e Willer) e renderizado com PyMuPDF; telas novas em modo claro e escuro com dados simulados; 34/34 e 16/16.
-  Não testado contra a nuvem (migração não aplicada) nem o envio real de e-mail.
-
-**v.4.5.0:** Painel de vagas com caixa de rolagem própria (cabeçalho e Total fixos). **v.4.4.9:** "Adicionar cidade
-convidada" ganhou "Todos os municípios do estado" e "Todos os estados" (todos os municípios do país), com confirmação.
-As duas aguardam teste do usuário (sem commit).
+Última atualização: 15/11/2026 · versão **v.4.4.8** · branch ativa desta alteração: `main`.
 
 **v.4.4.8:** por solicitação do usuário, `.env.example` foi restaurado integralmente ao conteúdo
 anterior à integração do finalizador (base `1ef145a`). As demais alterações do relatório foram
@@ -371,8 +333,6 @@ Ordem para um projeto novo: `supabase/schema.sql` contém tudo (idempotente). De
 - `input/` e `output/` fora do Git (v.3.7.9) — ainda estão no histórico antigo; reescrever só se o usuário pedir.
 
 ## 5. Pendências do usuário
-
-00. **Certificados (v.4.5.1):** rodar `supabase/migrations/0007_certificados.sql`; publicar a Edge Function `enviar-certificados` (Verify JWT desligado); se o aviso "pg_cron indisponível" aparecer, ativar a extensão pg_cron (Database > Extensions) e rodar a 0007 de novo; enviar as imagens das assinaturas em Administração › Certificados.
 
 0. **E-mail de confirmação:** criar os segredos `GMAIL_USER` e `GMAIL_APP_PASSWORD` em Edge Functions > Secrets e rodar a 0004e e a 0004f no SQL Editor.
 1. Configurar o e-mail de confirmação: publicar `enviar-confirmacao` (Verify JWT desligado), segredos `GMAIL_USER` e `GMAIL_APP_PASSWORD`, e rodar `supabase/migrations/0004e_email_gatilhos.sql` (gatilhos no lugar dos webhooks, que no painel novo ficam em Integrations).

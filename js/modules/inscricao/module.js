@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Inscrição (formulário, painel de vagas por município e inscrições)
- * Versão: v.4.5.3
+ * Versão: v.4.4.8
  */
 
 (function () {
@@ -65,7 +65,7 @@
         el('h3', { class: 'forms-section-title', text: `Painel de vagas · ${valid.length} inscrições válidas` }),
         semInscritos ? el('p', { class: 'admin-muted', text: `${semInscritos} município(s) ainda sem inscritos (destacados).` }) : null,
         canEdit ? c.addMunicipalityBox(form) : null,
-        el('div', { class: 'vagas-scroll' }, c.table(['Código INEP', 'Município', 'UF', 'Distância da sede', 'Inscritos', 'CACS-FUNDEB', 'Gestão municipal'], vagasRows, null, 'table-compact'))
+        c.table(['Código INEP', 'Município', 'UF', 'Distância da sede', 'Inscritos', 'CACS-FUNDEB', 'Gestão municipal'], vagasRows, null, 'table-compact')
       ]));
 
       body.append(c.formCard(form, c));
