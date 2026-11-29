@@ -1,11 +1,11 @@
 /**
  * CapacitaTE - Motor dos Formulários Públicos (inscrição, presença e avaliação; sem login)
  * Lê o esquema de js/core/formSchema.js (fonte: .agents/specs/formularios.md) e desenha as telas.
- * Versão: v.4.5.4
+ * Versão: v.4.5.5
  */
 
 (function () {
-  const VERSION = 'v.4.5.4';
+  const VERSION = 'v.4.5.5';
   const MODULE = document.body.dataset.module; // inscricao | presenca | avaliacao
   const RPC_SUBMIT = { inscricao: 'public_submit_registration', presenca: 'public_submit_attendance', avaliacao: 'public_submit_evaluation' };
   const MODULE_TITLES = { inscricao: 'Formulário de Inscrição', presenca: 'Lista de Presença', avaliacao: 'Avaliação da Capacitação' };
@@ -666,7 +666,7 @@
   // Avaliação enviada: a avaliação gera o certificado e ele fica salvo no banco (migração 0007). O botão monta o PDF
   // aqui mesmo (js/core/certificatePdf.js); "Meus certificados" lista todos os certificados da pessoa pelo CPF.
   function certificateBlock(res) {
-    const myCerts = el('p', { class: 'pub-help', style: 'margin-top:0.6rem;' }, ['Pode baixar os seus certificados aqui: ',
+    const myCerts = el('p', { class: 'pub-help', style: 'margin-top:0.6rem;' }, ['Você pode acessar seus certificados aqui: ',
       el('a', { href: 'certificado.html', text: 'Meus certificados' }), '.']);
     const code = res.certificate_code;
     if (!code) return myCerts;

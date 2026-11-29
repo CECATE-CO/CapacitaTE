@@ -3,11 +3,11 @@
  * ?c=<código>: valida o certificado e oferece o download (link do e-mail e do QR Code do próprio certificado).
  * Sem código: a pessoa informa o CPF e a data de nascimento (ou o e-mail do cadastro) e vê os seus certificados.
  * Funções do servidor: public_certificate, public_certificate_check e public_certificates_by_cpf (migração 0007).
- * Versão: v.4.5.4
+ * Versão: v.4.5.5
  */
 
 (function () {
-  const VERSION = 'v.4.5.4';
+  const VERSION = 'v.4.5.5';
   const NETWORK_ERROR = 'Não foi possível consultar. Verifique sua conexão e tente novamente.';
   const CONTACTS = 'Dúvidas: WhatsApp (62) 3209-6723 · Instagram @cecate.co · https://cecate.fct.ufg.br/';
   const cpfLib = CapacitaTE.cpf;

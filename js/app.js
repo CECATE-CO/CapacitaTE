@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Controlador Geral da Aplicação (Wizard, UI e Integração de Módulos)
- * Versão: v.4.5.4
+ * Versão: v.4.5.5
  */
 
 window.icons = {
@@ -42,7 +42,7 @@ class CapacitaTEApp {
     this.currentTeamFilter = 'all';
     this.currentMasterTeamFilter = 'all';
     this.memberToDelete = null;
-    this.version = 'v.4.5.4';
+    this.version = 'v.4.5.5';
   }
 
   /**
@@ -4286,13 +4286,30 @@ class CapacitaTEApp {
     if (card) card.style.display = 'none';
   }
 
+  // Grupos do cadastro de municípios: Brasil inteiro e Região Centro-Oeste (valores especiais do select de UF)
+  static get MUN_GROUPS() {
+    return {
+      __BR__: { label: 'do Brasil', option: 'Todos os municípios do Brasil', ufs: null },
+      __CO__: { label: 'da Região Centro-Oeste', option: 'Todos os municípios do Centro-Oeste (GO, MT, MS, DF)', ufs: ['GO', 'MT', 'MS', 'DF'] }
+    };
+  }
+
   onWizardMunUfChange(uf, selectedCity = null, selectedIbge = null) {
     const citySelect = document.getElementById('wizard-mun-city-select');
     if (!citySelect || !window.IBGE_DATA) return;
 
+    // Brasil ou Centro-Oeste: só a opção de adicionar todos os municípios do grupo
+    const group = CapacitaTEApp.MUN_GROUPS[uf];
+    if (group) {
+      citySelect.innerHTML = `<option value="__ALL__" selected>${group.option}</option>`;
+      this.onWizardMunCityChange();
+      return;
+    }
+
     const filtered = window.IBGE_DATA.filter(m => m.u === uf).sort((a, b) => a.n.localeCompare(b.n));
 
     citySelect.innerHTML = `<option value="" disabled ${!selectedCity ? 'selected' : ''}>Selecionar Município...</option>` +
+      `<option value="__ALL__">Todos os municípios do estado</option>` +
       filtered.map(m => {
         const isSel = (selectedCity && m.n.toLowerCase() === selectedCity.toLowerCase()) ||
                       (selectedIbge && String(m.c) === String(selectedIbge));
@@ -4313,14 +4330,23 @@ class CapacitaTEApp {
     if (!citySelect || !citySelect.selectedOptions[0]) return;
 
     const activeOption = citySelect.selectedOptions[0];
+    const poloName = this.currentTraining?.polo || 'Polo';
+    const poloUf = this.currentTraining?.uf || 'GO';
+
+    // Vários municípios de uma vez: a distância é calculada para cada um ao salvar
+    if (activeOption.value === '__ALL__') {
+      if (ibgeInput) ibgeInput.value = '';
+      if (distInput) distInput.value = '';
+      if (previewPolo) previewPolo.textContent = `${poloName} (${poloUf})`;
+      if (previewDist) previewDist.textContent = 'calculada para cada município';
+      return;
+    }
+
     const cityName = activeOption.value;
     const ibgeCode = activeOption.getAttribute('data-ibge') || '';
     const uf = ufSelect?.value || this.currentTraining?.uf || 'GO';
 
     if (ibgeInput) ibgeInput.value = ibgeCode;
-
-    const poloName = this.currentTraining?.polo || 'Polo';
-    const poloUf = this.currentTraining?.uf || uf;
 
     const calcDist = (cityName && poloName)
       ? window.convocacaoParser.calculateDistanceToPolo(cityName, uf, poloName, poloUf)
@@ -4356,10 +4382,44 @@ class CapacitaTEApp {
     if (!this.currentTraining.municipalities) this.currentTraining.municipalities = [];
 
     const muns = this.currentTraining.municipalities;
+    const validIbge = (code) => Boolean(code) && String(code).trim() !== '' && !/^0+$/.test(String(code).trim());
+
+    // Todos os municípios do estado, do Centro-Oeste ou do Brasil (pula os que já estão na Tabela 1)
+    if (cityName === '__ALL__') {
+      if (editIndex !== -1) {
+        this.showToast('Para editar, escolha um município. Para adicionar vários, use "Cadastrar Município".', 'warning');
+        return;
+      }
+      const group = CapacitaTEApp.MUN_GROUPS[uf];
+      const where = group ? group.label : `de ${uf}`;
+      const haveIbge = new Set(muns.filter(m => validIbge(m.ibgeCode)).map(m => String(m.ibgeCode)));
+      const haveName = new Set(muns.map(m => `${(m.name || '').toLowerCase()}|${m.uf || ''}`));
+      const toAdd = (window.IBGE_DATA || []).filter(x => (group ? (!group.ufs || group.ufs.includes(x.u)) : x.u === uf) &&
+        !haveIbge.has(String(x.c)) && !haveName.has(`${x.n.toLowerCase()}|${x.u}`));
+      if (!toAdd.length) {
+        this.showToast(`Todos os municípios ${where} já estão na Tabela 1.`, 'warning');
+        return;
+      }
+      if (!window.confirm(`Adicionar ${toAdd.length} município(s) ${where} à Tabela 1? A distância até o polo é calculada para cada um.`)) return;
+      const poloName = this.currentTraining.polo;
+      const poloUf = this.currentTraining.uf || 'GO';
+      const stamp = Date.now();
+      toAdd.sort((a, b) => a.u.localeCompare(b.u) || a.n.localeCompare(b.n, 'pt-BR')).forEach((x, i) => {
+        const dist = poloName ? Number(window.convocacaoParser.calculateDistanceToPolo(x.n, x.u, poloName, poloUf)) || 0 : 0;
+        muns.push({
+          id: `mun_${stamp}_${i}`, ibgeCode: String(x.c), name: x.n, uf: x.u, distanceKm: dist, isSummoned: true,
+          inscribedCACS: 2, inscribedGestores: 2, inscribedTotal: 4, presentCACS: 0, presentGestores: 0, presentTotal: 0
+        });
+      });
+      this.showToast(`${toAdd.length} município(s) ${where} adicionado(s) à Tabela 1.`, 'success');
+      this.closeMunicipalityInPageEditor();
+      this.renderMunicipalitiesStep();
+      this.saveCurrentStepData();
+      return;
+    }
 
     // Verificar se já existe (na edição, desconsidera o próprio município editado). O código IBGE só é
     // comparado quando é válido; vazio ou "0000000" não identifica o município
-    const validIbge = (code) => Boolean(code) && String(code).trim() !== '' && !/^0+$/.test(String(code).trim());
     const alreadyExists = muns.some((m, idx) => idx !== editIndex && (
       (validIbge(ibgeCode) && validIbge(m.ibgeCode) && String(m.ibgeCode) === String(ibgeCode)) ||
       ((m.name || '').toLowerCase() === cityName.toLowerCase() && m.uf === uf)

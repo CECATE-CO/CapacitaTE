@@ -2,7 +2,7 @@
  * CapacitaTE - Base das telas internas dos formulários (Inscrição, Presença e Avaliação)
  * Escolha da capacitação, criação e configuração do formulário, abrir/encerrar/agendar, link público e QR Code,
  * troca de link e listas de respostas. Cada módulo registra-se com CapacitaTE.formModules.register(...).
- * Versão: v.4.5.4
+ * Versão: v.4.5.5
  */
 
 (function () {
@@ -426,8 +426,11 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
   function addMunicipalityBox(ctx, form) {
     const t = ctx.training;
     const ufs = [...new Set((window.IBGE_DATA || []).map(m => m.u))].sort();
-    const ALL = '__todos__'; // valor das opções "Todos os estados" / "Todos os municípios"
-    const uf = el('select', { class: 'form-control', id: 'mun-uf', style: 'max-width:190px;', 'aria-label': 'UF' }, [el('option', { value: '', text: 'Selecionar UF' }), ...ufs.map(u => el('option', { value: u, text: u })), el('option', { value: ALL, text: 'Todos os estados' })]);
+    const ALL = '__todos__'; // valor das opções "Brasil (todos os estados)" / "Todos os municípios"
+    const CO = '__co__'; // Região Centro-Oeste
+    const CO_UFS = ['GO', 'MT', 'MS', 'DF'];
+    const uf = el('select', { class: 'form-control', id: 'mun-uf', style: 'max-width:230px;', 'aria-label': 'UF' }, [el('option', { value: '', text: 'Selecionar UF' }),
+      el('option', { value: ALL, text: 'Brasil (todos os estados)' }), el('option', { value: CO, text: 'Região Centro-Oeste' }), ...ufs.map(u => el('option', { value: u, text: u }))]);
     uf.value = ''; // começa sem UF escolhida
     const city = el('select', { class: 'form-control', style: 'max-width:320px;', 'aria-label': 'Cidade' });
     const haveSet = () => new Set((t.municipalities || []).map(m => String(m.ibgeCode || m.ibge || '')));
@@ -436,6 +439,7 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
       city.textContent = '';
       city.disabled = !uf.value;
       if (uf.value === ALL) { city.append(el('option', { value: ALL, text: 'Todos os municípios do país' })); return; }
+      if (uf.value === CO) { city.append(el('option', { value: ALL, text: 'Todos os municípios do Centro-Oeste (GO, MT, MS, DF)' })); return; }
       city.append(el('option', { value: '', text: uf.value ? 'Escolha a cidade...' : 'Selecione a UF primeiro' }));
       if (uf.value) {
         city.append(el('option', { value: ALL, text: 'Todos os municípios do estado' }));
@@ -444,6 +448,7 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
       }
     };
     uf.addEventListener('change', fill); fill();
+    const whereLabel = () => (uf.value === ALL ? 'do país' : uf.value === CO ? 'da Região Centro-Oeste' : `de ${uf.value}`);
     const newMun = (m, i) => ({ id: `mun_add_${Date.now()}_${i}`, ibgeCode: String(m.c), name: m.n, uf: m.u, distanceKm: distanceFromSede(t, m.n, m.u), isSummoned: true, isSede: false,
       inscribedCACS: 2, inscribedGestores: 2, inscribedTotal: 4, presentCACS: 0, presentGestores: 0, presentTotal: 0 });
     const btn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Adicionar cidade', onclick: async () => {
@@ -452,8 +457,8 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
       let toAdd;
       if (bulk) {
         const have = haveSet();
-        toAdd = (window.IBGE_DATA || []).filter(x => (uf.value === ALL || x.u === uf.value) && !have.has(String(x.c)));
-        const where = uf.value === ALL ? 'do país' : `de ${uf.value}`;
+        toAdd = (window.IBGE_DATA || []).filter(x => (uf.value === ALL || (uf.value === CO ? CO_UFS.includes(x.u) : x.u === uf.value)) && !have.has(String(x.c)));
+        const where = whereLabel();
         if (!toAdd.length) return toast(`Todos os municípios ${where} já estão na lista.`, 'warning');
         if (!window.confirm(`Adicionar ${toAdd.length} município(s) ${where} à lista de cidades convidadas?`)) return;
       } else {
@@ -466,7 +471,7 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
       try {
         if (!t.municipalities) t.municipalities = [];
         t.municipalities.push(...toAdd.map(newMun));
-        const label = bulk ? `${toAdd.length} município(s) ${uf.value === ALL ? 'do país' : 'de ' + uf.value}` : `${toAdd[0].n}/${toAdd[0].u}`;
+        const label = bulk ? `${toAdd.length} município(s) ${whereLabel()}` : `${toAdd[0].n}/${toAdd[0].u}`;
         await window.db.saveTrainingFull(t, `Cidade(s) adicionada(s) pelo painel de vagas: ${label}`);
         await updateForm(form, { config: Object.assign({}, form.config, { municipalities: trainingMunicipalities(t) }) }, 'form.config');
         if (done) await done(`${label} adicionado(s). O formulário já mostra as cidades.`);

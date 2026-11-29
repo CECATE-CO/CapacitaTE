@@ -5,7 +5,15 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 29/11/2026 · versão **v.4.5.4** · branch ativa desta alteração: `main`.
+Última atualização: 29/11/2026 · versão **v.4.5.5** · branch ativa desta alteração: `main`.
+
+**v.4.5.5 (pedidos do usuário):** (a) texto do comprovante da avaliação: "Você pode acessar seus certificados aqui:
+Meus certificados"; (b) Cadastro da capacitação › "Cadastrar Município Convocado" (Tabela 1, `app.js`
+`onWizardMunUfChange`/`saveMunicipalityInPage`): UF ganhou "Brasil (todos os estados)" e "Região Centro-Oeste (GO, MT,
+MS, DF)" e a lista de municípios ganhou "Todos os municípios do estado"; adiciona de uma vez, pula os já cadastrados,
+calcula a distância até o polo de cada um e pede confirmação (bloqueado na edição de um município). Antes essas opções
+existiam só no painel de vagas (v.4.4.9); (c) painel de vagas ganhou "Região Centro-Oeste" e "Todos os estados" virou
+"Brasil (todos os estados)".
 
 **v.4.5.4 — certificados (pedido do usuário):** (a) o modelo padrão já vem com as assinaturas de Daniela Oshiro Yanaze
 (FNDE) e Willer Luciano Carvalho (UFG/CECATE-CO): PNG transparente e recortado em `assets/certificado/assinaturas.js`

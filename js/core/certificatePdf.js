@@ -5,7 +5,7 @@
  * de emissão, URL de validação e QR Code. Os dados vêm da RPC public_certificate (migração 0007).
  * Usado pela página pública publico/certificado.html, pela Avaliação (lista de certificados) e pela
  * Administração › Certificados (pré-visualização do modelo).
- * Versão: v.4.5.4
+ * Versão: v.4.5.5
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
