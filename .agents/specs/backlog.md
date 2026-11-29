@@ -5,7 +5,22 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 28/11/2026 · versão **v.4.5.3** · branch ativa desta alteração: `main`.
+Última atualização: 29/11/2026 · versão **v.4.5.4** · branch ativa desta alteração: `main`.
+
+**v.4.5.4 — certificados (pedido do usuário):** (a) o modelo padrão já vem com as assinaturas de Daniela Oshiro Yanaze
+(FNDE) e Willer Luciano Carvalho (UFG/CECATE-CO): PNG transparente e recortado em `assets/certificado/assinaturas.js`
+(carregado sob demanda por `certificatePdf.defaultTemplate()` quando ainda não há modelo no banco) e as mesmas imagens no
+modelo inicial da 0007; (b) certificados já emitidos não mudam de assinatura: saiu a opção "Aplicar também aos
+certificados já emitidos" e a RPC passou a `admin_save_certificate_template(p_config jsonb)` (sem `p_apply_all`; a 0007
+apaga a versão antiga). Cada certificado fica com o `template_id` do modelo vigente quando foi gerado; (c) a avaliação
+também gera o certificado (gatilho `evaluation_issue_certificate`, insert/update em evaluations): quem avalia participou,
+mesmo sem presença registrada. Liberado = avaliação respondida (`_certificate_block_reason` não exige mais presença;
+`_pending_certificate_emails`, `public_submit_evaluation` e o e-mail da `enviar-confirmacao` também não). O comprovante
+da avaliação tem o botão "Gerar meu certificado (PDF)" (gera no próprio `avaliacao.html`, que passou a carregar
+`qrcode.min.js` e `certificatePdf.js`) e o texto "Pode baixar os seus certificados aqui: Meus certificados". Lembretes
+continuam só para quem tem presença e não avaliou. Em 29/11/2026 a v.4.5.3
+voltou ao site (commit 7470e55); a 0007 ainda NÃO está aplicada no Supabase próprio: usar o pacote com
+`instalar-certificados.sh` (faz backup, aplica a 0007 e corrige `certificates_function_url` para `http://kong:8000/...`).
 
 **v.4.5.3:** Administração › Certificados abre em "modo de pré-visualização" com o modelo padrão quando a 0007 ainda não foi aplicada (PDF de exemplo funciona; Salvar bloqueado).
 

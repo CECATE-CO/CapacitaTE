@@ -9,7 +9,7 @@
 //
 // Segredos (Edge Functions > Secrets): GMAIL_USER (login do Gmail), GMAIL_APP_PASSWORD (senha de app de 16 letras)
 // e, opcional, MAIL_FROM (padrão: "CECATE Centro-Oeste <cecate@ufg.br>").
-// Avaliação: se a pessoa tem presença (certificado gerado, migração 0007), o e-mail leva o link do certificado e o
+// Avaliação: a avaliação gera o certificado (gatilho da migração 0007), então o e-mail leva o link do certificado e o
 // certificado fica marcado como enviado (a rodada da enviar-certificados não repete).
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem no ambiente das Edge Functions.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -86,15 +86,15 @@ Deno.serve(async (req) => {
       [['Dia', fmtDay(row.session_key)], ['Registrada em', fmtDateTime(row.submitted_at)], ['Nome', row.full_name], ['Município', row.municipality], ['Local', local]],
       'Nos outros dias da capacitação, registre a presença novamente pelo mesmo QR Code.', contacts);
   } else {
-    // Certificado: existe quando a presença foi registrada (tabela certificates da migração 0007; sem ela, segue sem link)
-    const [{ data: cert }, { data: att }, { data: base }] = await Promise.all([
+    // Certificado: gerado pela própria avaliação (gatilho da migração 0007; sem ela, segue sem link)
+    const [{ data: cert }, { data: base }] = await Promise.all([
       db.from('certificates').select('id, code').eq('training_id', row.training_id).eq('cpf', row.cpf).maybeSingle(),
-      db.from('attendance').select('id').eq('training_id', row.training_id).eq('cpf', row.cpf).limit(1),
       db.from('app_settings').select('value').eq('key', 'public_base_url').maybeSingle()
     ]);
-    if (cert && att && att.length) {
+    const site = String((base && base.value) || 'https://mathmorato.github.io/CapacitaTE').replace(/\/+$/, '');
+    if (cert) {
       certificateId = cert.id;
-      const url = `${String((base && base.value) || 'https://mathmorato.github.io/CapacitaTE').replace(/\/+$/, '')}/publico/certificado.html?c=${cert.code}`;
+      const url = `${site}/publico/certificado.html?c=${cert.code}`;
       subject = `Seu certificado – ${cap}`;
       html = layout('Avaliação recebida: seu certificado está liberado',
         `Olá, ${esc(first)}! Obrigado por avaliar a <strong>${esc(cap)}</strong>. Com a avaliação, o seu certificado foi liberado.`,
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       html = layout('Avaliação recebida',
         `Olá, ${esc(first)}! Obrigado por avaliar a <strong>${esc(cap)}</strong>. As suas respostas ajudam o CECATE a melhorar as próximas formações.`,
         [['Protocolo', protocol(row.id)], ['Nome', row.full_name], ['Enviada em', fmtDateTime(row.submitted_at)]],
-        'O certificado é liberado para quem registrou presença na capacitação. Acompanhe as próximas ações do CECATE Centro-Oeste pelo Instagram e pelo site.', contacts);
+        `Você pode baixar os seus certificados em <a href="${esc(site)}/publico/certificado.html" style="color:#8a5a00;">Meus certificados</a>. Acompanhe as próximas ações do CECATE Centro-Oeste pelo Instagram e pelo site.`, contacts);
     }
   }
 

@@ -1,11 +1,11 @@
 /**
  * CapacitaTE - Motor dos Formulários Públicos (inscrição, presença e avaliação; sem login)
  * Lê o esquema de js/core/formSchema.js (fonte: .agents/specs/formularios.md) e desenha as telas.
- * Versão: v.4.4.6
+ * Versão: v.4.5.4
  */
 
 (function () {
-  const VERSION = 'v.4.3.7';
+  const VERSION = 'v.4.5.4';
   const MODULE = document.body.dataset.module; // inscricao | presenca | avaliacao
   const RPC_SUBMIT = { inscricao: 'public_submit_registration', presenca: 'public_submit_attendance', avaliacao: 'public_submit_evaluation' };
   const MODULE_TITLES = { inscricao: 'Formulário de Inscrição', presenca: 'Lista de Presença', avaliacao: 'Avaliação da Capacitação' };
@@ -663,16 +663,42 @@
     ])));
   }
 
-  // Avaliação enviada: o certificado fica liberado para quem registrou presença (migração 0007)
+  // Avaliação enviada: a avaliação gera o certificado e ele fica salvo no banco (migração 0007). O botão monta o PDF
+  // aqui mesmo (js/core/certificatePdf.js); "Meus certificados" lista todos os certificados da pessoa pelo CPF.
   function certificateBlock(res) {
-    if (res.certificate_code) {
-      return el('div', { style: 'margin-top:1.25rem;' }, [
-        alertBox('Seu certificado está liberado.', 'success'),
-        el('div', { class: 'pub-actions', style: 'margin-top:0.6rem;' }, el('a', { class: 'pub-btn pub-btn-primary', href: `certificado.html?c=${encodeURIComponent(res.certificate_code)}`, text: 'Baixar meu certificado' }))
-      ]);
-    }
-    return el('p', { class: 'pub-help' }, ['O certificado é liberado para quem registrou presença na capacitação. Consulte depois em ',
+    const myCerts = el('p', { class: 'pub-help', style: 'margin-top:0.6rem;' }, ['Pode baixar os seus certificados aqui: ',
       el('a', { href: 'certificado.html', text: 'Meus certificados' }), '.']);
+    const code = res.certificate_code;
+    if (!code) return myCerts;
+    const btn = el('button', { type: 'button', class: 'pub-btn pub-btn-primary', text: 'Gerar meu certificado (PDF)' });
+    const box = el('div', { style: 'margin-top:1.25rem;' }, [
+      alertBox('Seu certificado foi gerado e está salvo. Você pode baixá-lo agora ou depois.', 'success'),
+      el('div', { class: 'pub-actions', style: 'margin-top:0.6rem;' }, btn),
+      myCerts
+    ]);
+    btn.addEventListener('click', async () => {
+      const label = btn.textContent;
+      const old = box.querySelector('.pub-cert-error');
+      if (old) old.remove();
+      btn.disabled = true;
+      btn.textContent = 'Gerando o PDF...';
+      try {
+        if (!CapacitaTE.certificatePdf) { location.href = `certificado.html?c=${encodeURIComponent(code)}`; return; }
+        const data = await rpc('public_certificate', { p_code: code });
+        if (!data || !data.found) throw new Error('Certificado não encontrado.');
+        if (!data.available) throw new Error(data.reason || 'Este certificado ainda não está liberado.');
+        await CapacitaTE.certificatePdf.download(data);
+        btn.textContent = 'Baixar novamente';
+      } catch (ex) {
+        btn.textContent = label;
+        const err = alertBox(ex.message || 'Não foi possível gerar o certificado. Tente em Meus certificados.');
+        err.classList.add('pub-cert-error');
+        btn.parentNode.after(err);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    return box;
   }
 
   function showAttendanceOk(res) {

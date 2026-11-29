@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Inscrição (formulário, painel de vagas por município e inscrições)
- * Versão: v.4.5.3
+ * Versão: v.4.5.4
  */
 
 (function () {

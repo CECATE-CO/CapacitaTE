@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Tela de Login (card central, logos CECATE, e-mail + senha, esqueci minha senha)
- * Versão: v.4.5.3
+ * Versão: v.4.5.4
  */
 
 window.CapacitaTE = window.CapacitaTE || {};

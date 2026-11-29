@@ -2,7 +2,9 @@
  * CapacitaTE - Administração › Certificados (modelo do certificado: texto, cidade, carga horária e assinaturas)
  * Cada "Salvar" cria uma nova versão do modelo (certificate_templates, RPC admin_save_certificate_template, migração
  * 0007). As imagens das assinaturas são tratadas no navegador (fundo transparente, recorte) e guardadas no modelo.
- * Versão: v.4.5.3
+ * Um modelo novo vale só para os certificados emitidos daqui em diante: os já emitidos mantêm a versão com que foram
+ * gerados (a assinatura já feita não muda). O modelo inicial já vem com as assinaturas de Daniela e Willer.
+ * Versão: v.4.5.4
  */
 
 (function () {
@@ -23,7 +25,8 @@
     const noMigration = !!error;
     if (error && !/certificate_templates|schema cache|does not exist|PGRST20|42P01/i.test(error.message || '')) throw new Error(migrationMsg(error));
     const current = rows && rows[0];
-    const tpl = JSON.parse(JSON.stringify(Object.assign({}, P.DEFAULT_TEMPLATE, (current && current.config) || {})));
+    const base0 = current && current.config ? P.DEFAULT_TEMPLATE : await P.defaultTemplate();
+    const tpl = JSON.parse(JSON.stringify(Object.assign({}, base0, (current && current.config) || {})));
     tpl.signers = (Array.isArray(tpl.signers) ? tpl.signers : []).map(s => Object.assign({ name: '', lines: [], image: '', scale: 1, offsetY: 0 }, s));
     body.textContent = '';
 
@@ -118,7 +121,6 @@
       signers: tpl.signers.map(s => ({ name: String(s.name || '').trim(), lines: (s.lines || []).filter(Boolean), image: s.image || '', scale: Number(s.scale) || 1, offsetY: Number(s.offsetY) || 0 }))
         .filter(s => s.name || s.image)
     });
-    const applyAll = el('input', { type: 'checkbox', id: 'cert-apply-all', checked: true });
     const previewBtn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Visualizar PDF de exemplo' });
     previewBtn.addEventListener('click', async () => {
       const win = window.open('', '_blank');
@@ -141,9 +143,9 @@
       if (cfg.signers.some(s => !s.name)) return toast('Informe o nome de cada assinatura.', 'warning');
       saveBtn.disabled = true;
       try {
-        const { error: err } = await client().rpc('admin_save_certificate_template', { p_config: cfg, p_apply_all: applyAll.checked });
+        const { error: err } = await client().rpc('admin_save_certificate_template', { p_config: cfg });
         if (err) throw err;
-        toast(applyAll.checked ? 'Modelo salvo. Todos os certificados passam a usar este modelo.' : 'Modelo salvo. Vale para os certificados emitidos daqui em diante.', 'success');
+        toast('Modelo salvo. Vale para os certificados emitidos daqui em diante; os já emitidos continuam como estão.', 'success');
         CapacitaTE.adminUI.reload('certificados');
       } catch (err) { toast(migrationMsg(err), 'error'); saveBtn.disabled = false; }
     });
@@ -151,8 +153,7 @@
     const base = CapacitaTE.config.getPublicBaseUrl();
     const publicPage = `${base}/publico/certificado.html`;
     const actionsCard = el('div', { class: 'glass-card' }, [
-      el('label', { class: 'forms-check', for: 'cert-apply-all' }, [applyAll, 'Aplicar também aos certificados já emitidos']),
-      el('p', { class: 'admin-muted', style: 'margin:0.3rem 0 0.8rem; font-size:0.82rem;', text: 'Desmarque se o modelo anterior deve continuar valendo para quem já recebeu o certificado (por exemplo, quando muda quem assina a partir de agora).' }),
+      el('p', { class: 'admin-muted', style: 'margin:0 0 0.8rem; font-size:0.85rem;', text: 'O modelo salvo vale para os certificados emitidos daqui em diante. Os certificados já emitidos não mudam: continuam com o texto e as assinaturas com que foram gerados.' }),
       el('div', { class: 'admin-actions' }, [previewBtn, saveBtn]),
       el('p', { class: 'admin-muted', style: 'margin:0.9rem 0 0; font-size:0.85rem;' }, [
         current ? `Versão ${current.id}, salva em ${fmtDateTime(current.created_at)}. ` : '',
@@ -163,7 +164,7 @@
     if (noMigration) {
       body.append(el('div', { class: 'glass-card', style: 'border-left:4px solid var(--accent-amber); margin-bottom:1rem;' }, [
         el('strong', { text: 'Modo de pré-visualização' }),
-        el('p', { class: 'admin-muted', style: 'margin:0.3rem 0 0;', text: 'A migração 0007 (certificados) ainda não foi aplicada no Supabase. Você já pode editar o texto, enviar as assinaturas e clicar em "Visualizar PDF de exemplo"; para salvar o modelo, rode supabase/migrations/0007_certificados.sql no SQL Editor.' })
+        el('p', { class: 'admin-muted', style: 'margin:0.3rem 0 0;', text: 'A migração 0007 (certificados) ainda não foi aplicada no Supabase. Você já pode editar o texto, trocar as assinaturas e clicar em "Visualizar PDF de exemplo"; para salvar o modelo, rode supabase/migrations/0007_certificados.sql no SQL Editor.' })
       ]));
     }
     body.append(textCard, signersCard, actionsCard);

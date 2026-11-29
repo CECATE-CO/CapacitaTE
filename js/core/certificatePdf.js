@@ -5,7 +5,7 @@
  * de emissão, URL de validação e QR Code. Os dados vêm da RPC public_certificate (migração 0007).
  * Usado pela página pública publico/certificado.html, pela Avaliação (lista de certificados) e pela
  * Administração › Certificados (pré-visualização do modelo).
- * Versão: v.4.5.3
+ * Versão: v.4.5.4
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
@@ -13,6 +13,7 @@ window.CapacitaTE = window.CapacitaTE || {};
 (function () {
   const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
   const BACKGROUND_SCRIPT = SCRIPT_SRC ? new URL('../../assets/certificado/fundo.js', SCRIPT_SRC).href : 'assets/certificado/fundo.js';
+  const SIGNATURES_SCRIPT = SCRIPT_SRC ? new URL('../../assets/certificado/assinaturas.js', SCRIPT_SRC).href : 'assets/certificado/assinaturas.js';
   const PAGE_W = 842;
   const PAGE_H = 595;
   const CENTER_X = 480; // centro da área de conteúdo (à direita da faixa amarela)
@@ -192,11 +193,11 @@ window.CapacitaTE = window.CapacitaTE || {};
   }
 
   // ---------- imagens ----------
-  function loadScript(src) {
+  function loadScript(src, what = 'o fundo do certificado') {
     return new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src; s.async = true;
-      s.onload = () => resolve(); s.onerror = () => reject(new Error('Não foi possível carregar o fundo do certificado.'));
+      s.onload = () => resolve(); s.onerror = () => reject(new Error(`Não foi possível carregar ${what}.`));
       document.head.appendChild(s);
     });
   }
@@ -446,6 +447,20 @@ window.CapacitaTE = window.CapacitaTE || {};
     return blob;
   }
 
+  /**
+   * Modelo padrão já com as assinaturas de Daniela e Willer (assets/certificado/assinaturas.js, carregado sob demanda).
+   * Usado no painel quando ainda não há modelo salvo no banco; a migração 0007 grava as mesmas imagens no modelo inicial.
+   */
+  async function defaultTemplate() {
+    const tpl = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE));
+    if (!CapacitaTE.certificateDefaultSignatures) {
+      try { await loadScript(SIGNATURES_SCRIPT, 'as assinaturas do modelo'); } catch (e) { return tpl; }
+    }
+    const imgs = CapacitaTE.certificateDefaultSignatures || [];
+    tpl.signers.forEach((s, i) => { if (!s.image && imgs[i]) s.image = imgs[i]; });
+    return tpl;
+  }
+
   // Dados de exemplo para a pré-visualização do modelo no painel
   function sample(template) {
     return {
@@ -457,7 +472,7 @@ window.CapacitaTE = window.CapacitaTE || {};
   }
 
   CapacitaTE.certificatePdf = {
-    generate, download, fileName, sample, processSignature, validationUrl, variables, fill, datePhrase, issueDate, workloadText,
+    generate, download, fileName, sample, processSignature, defaultTemplate, validationUrl, variables, fill, datePhrase, issueDate, workloadText,
     DEFAULT_TEMPLATE, VARIABLES_HELP, _internal: { codes, textWidth, layoutParagraph, richWords, jpegInfo }
   };
 })();

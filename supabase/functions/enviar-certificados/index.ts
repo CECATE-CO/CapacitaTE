@@ -1,6 +1,6 @@
 // CapacitaTE - Edge Function enviar-certificados
 // Migração 0007. Duas listas por rodada:
-//  1. Certificados liberados (presença + avaliação) que ainda não foram por e-mail. Normalmente o link já sai na
+//  1. Certificados liberados (avaliação respondida) que ainda não foram por e-mail. Normalmente o link já sai na
 //     confirmação da avaliação (enviar-confirmacao); aqui entram os que ficaram de fora.
 //  2. Lembrete para quem tem presença e não avaliou, quando a capacitação termina (18h do último dia previsto, até
 //     30 dias depois): a avaliação é o último passo para liberar o certificado; o e-mail leva o link do formulário.

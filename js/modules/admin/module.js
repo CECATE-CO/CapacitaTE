@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Administração (usuários, permissões e auditoria; só para admins)
- * Versão: v.4.5.3
+ * Versão: v.4.5.4
  */
 
 (function () {

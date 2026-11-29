@@ -3,11 +3,11 @@
  * ?c=<código>: valida o certificado e oferece o download (link do e-mail e do QR Code do próprio certificado).
  * Sem código: a pessoa informa o CPF e a data de nascimento (ou o e-mail do cadastro) e vê os seus certificados.
  * Funções do servidor: public_certificate, public_certificate_check e public_certificates_by_cpf (migração 0007).
- * Versão: v.4.5.3
+ * Versão: v.4.5.4
  */
 
 (function () {
-  const VERSION = 'v.4.5.3';
+  const VERSION = 'v.4.5.4';
   const NETWORK_ERROR = 'Não foi possível consultar. Verifique sua conexão e tente novamente.';
   const CONTACTS = 'Dúvidas: WhatsApp (62) 3209-6723 · Instagram @cecate.co · https://cecate.fct.ufg.br/';
   const cpfLib = CapacitaTE.cpf;
@@ -163,7 +163,7 @@
     render(card([
       ...title(),
       el('p', { class: 'pub-intro', text: 'Consulte e baixe os certificados das capacitações de que você participou.' }),
-      el('p', { class: 'pub-help', text: 'O certificado é gerado quando a sua presença é registrada e fica liberado depois que você responde à avaliação da capacitação.' }),
+      el('p', { class: 'pub-help', text: 'O certificado é gerado quando você registra a presença ou responde à avaliação, e fica liberado assim que a avaliação da capacitação é respondida.' }),
       form, contactsLine()
     ]));
     setTimeout(() => input.focus(), 50);
@@ -179,7 +179,7 @@
   function afterCheck() {
     const ck = state.check || {};
     if (!ck.exists) {
-      return render(card([...title(), cpfBanner(), alertBox('Não encontramos certificados para este CPF. O certificado é gerado quando a presença na capacitação é registrada.', 'info'), contactsLine()]));
+      return render(card([...title(), cpfBanner(), alertBox('Não encontramos certificados para este CPF. O certificado é gerado quando a presença é registrada ou a avaliação da capacitação é respondida.', 'info'), contactsLine()]));
     }
     if (!ck.needs_birth_date && !ck.needs_email) {
       return render(card([...title(), cpfBanner(), alertBox('O seu cadastro não tem data de nascimento nem e-mail para confirmarmos que é você. Fale com a equipe do CECATE para receber o certificado.', 'info'), contactsLine()]));
