@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Configuração do Núcleo (endereço e chave pública da nuvem, URL pública)
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 window.CapacitaTE = window.CapacitaTE || {};

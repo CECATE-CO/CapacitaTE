@@ -4,7 +4,7 @@
  * 0007). As imagens das assinaturas são tratadas no navegador (fundo transparente, recorte) e guardadas no modelo.
  * Um modelo novo vale só para os certificados emitidos daqui em diante: os já emitidos mantêm a versão com que foram
  * gerados (a assinatura já feita não muda). O modelo inicial já vem com as assinaturas de Daniela e Willer.
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 (function () {
@@ -168,5 +168,91 @@
       ]));
     }
     body.append(textCard, signersCard, actionsCard);
+    if (!noMigration) body.append(await allCertificatesCard());
   };
+
+  /**
+   * Todos os certificados (todas as capacitações que a pessoa pode ver): busca por nome, CPF ou código,
+   * baixar o PDF guardado no Supabase e enviar por e-mail com o PDF anexo (migração 0008).
+   */
+  async function allCertificatesCard() {
+    const { el, toast, client, fmtDateTime } = CapacitaTE.adminUI;
+    const S = CapacitaTE.certificateStore;
+    const card = el('div', { class: 'glass-card', style: 'margin-top:1rem;' });
+    const listBox = el('div');
+    const progress = el('p', { class: 'admin-muted', role: 'status', 'aria-live': 'polite', style: 'margin:0.4rem 0 0;' });
+    const input = el('input', { class: 'form-control', type: 'search', placeholder: 'Buscar por nome, CPF ou código (mínimo 3 caracteres)', 'aria-label': 'Buscar certificados' });
+    const can = (training) => CapacitaTE.can('avaliacao', 'edit', training);
+    let rows = [];
+
+    async function load(term) {
+      let q = client().from('certificates')
+        .select('id, code, cpf, full_name, training_id, email_sent_at, email_status, created_at, pdf_path, pdf_at, trainings(number, polo, uf)')
+        .order('created_at', { ascending: false }).limit(200);
+      const digits = term.replace(/\D/g, '');
+      if (/^[0-9a-f]{8,32}$/i.test(term) && /[a-f]/i.test(term)) q = q.ilike('code', `${term.toLowerCase()}%`);
+      else if (digits.length >= 3 && digits.length === term.replace(/[.\-\s]/g, '').length) q = q.like('cpf', `%${digits}%`);
+      else if (term.length >= 3) q = q.ilike('full_name', `%${term}%`);
+      const { data, error } = await q;
+      if (error) throw error;
+      const cpfs = [...new Set((data || []).map(x => x.cpf))];
+      // Liberado = avaliou na capacitação
+      const evals = cpfs.length ? await client().from('evaluations').select('cpf, training_id').in('cpf', cpfs) : { data: [] };
+      const ok = new Set((evals.data || []).map(e => `${e.training_id}|${e.cpf}`));
+      rows = (data || []).map(x => Object.assign(x, { ok: ok.has(`${x.training_id}|${x.cpf}`) }));
+      draw();
+    }
+
+    function draw() {
+      listBox.textContent = '';
+      const trs = rows.map(x => {
+        const t = x.trainings || {};
+        return el('tr', {}, [
+          el('td', { text: x.full_name || '—' }),
+          el('td', { text: CapacitaTE.cpf.mask(x.cpf) || '—' }),
+          el('td', { text: [t.number ? `${t.number}ª CTE` : '', t.polo ? `${t.polo}${t.uf ? `/${t.uf}` : ''}` : ''].filter(Boolean).join(' – ') || x.training_id }),
+          el('td', {}, x.ok ? [el('span', { class: 'cert-status-ok', text: 'Liberado' }), x.pdf_path ? el('span', { class: 'cert-stored', title: `Guardado em ${fmtDateTime(x.pdf_at)}`, text: 'PDF guardado' }) : null] : el('span', { class: 'cert-status-wait', text: 'Aguardando avaliação' })),
+          el('td', { class: 'admin-muted', text: x.email_status === 'enviado' ? `Enviado em ${fmtDateTime(x.email_sent_at)}` : '—' }),
+          el('td', { class: 'perm-col' }, x.ok ? el('div', { class: 'admin-actions' }, [
+            el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Baixar', onclick: async (e) => {
+              const btn = e.currentTarget; btn.disabled = true;
+              try { await S.download(x, { number: t.number, canStore: can(x.training_id) }); draw(); } catch (err) { toast(err.message || String(err), 'error'); } finally { btn.disabled = false; }
+            } }),
+            can(x.training_id) ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: x.email_status === 'enviado' ? 'Reenviar e-mail' : 'Enviar e-mail', onclick: async (e) => {
+              const btn = e.currentTarget; btn.disabled = true;
+              try {
+                if (!x.pdf_path) { progress.textContent = 'Guardando o PDF no Supabase...'; await S.ensureStored(x); }
+                const r = await S.email([x.code]);
+                progress.textContent = '';
+                if (r.failed.length) throw new Error(r.failed[0].error);
+                x.email_status = 'enviado'; x.email_sent_at = new Date().toISOString();
+                toast(`Certificado enviado para ${x.full_name || 'o participante'}.`, 'success');
+                draw();
+              } catch (err) { progress.textContent = ''; toast(err.message || String(err), 'error'); } finally { btn.disabled = false; }
+            } }) : null
+          ]) : null)
+        ]);
+      });
+      listBox.append(trs.length
+        ? el('div', { class: 'data-table-container', style: 'overflow-x:auto;' }, el('table', { class: 'data-table admin-table' }, [
+          el('thead', {}, el('tr', {}, ['Nome', 'CPF', 'Capacitação', 'Situação', 'E-mail', ''].map(h => el('th', { text: h })))),
+          el('tbody', {}, trs)]))
+        : el('p', { class: 'admin-muted', text: 'Nenhum certificado encontrado.' }));
+    }
+
+    let timer = null;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => load(input.value.trim()).catch(err => toast(err.message || String(err), 'error')), 350);
+    });
+    card.append(
+      el('h3', { style: 'margin:0 0 0.3rem; font-size:1rem;', text: 'Todos os certificados' }),
+      el('p', { class: 'admin-muted', style: 'margin:0 0 0.8rem;', text: 'Certificados de todas as capacitações (os 200 mais recentes, ou o resultado da busca). Os PDFs ficam guardados no Supabase (Storage); emitir para todos e guardar em lote ficam na Avaliação de cada capacitação.' }),
+      input, progress, listBox
+    );
+    try { await load(''); } catch (err) {
+      listBox.append(el('p', { class: 'admin-muted', text: /pdf_path|pdf_at/i.test(err.message || '') ? 'Rode a migração 0008 no Supabase para guardar e listar os PDFs.' : (err.message || String(err)) }));
+    }
+    return card;
+  }
 })();

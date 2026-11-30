@@ -79,7 +79,7 @@ git clone -q --depth 1 https://github.com/CECATE-CO/CapacitaTE "$WORK/capacitate
 mkdir -p "$DIR"
 cp -r "$WORK/supabase/docker/." "$DIR/"
 cp "$DIR/.env.example" "$DIR/.env"
-cp -r "$WORK/capacitate/supabase/functions/enviar-confirmacao" "$WORK/capacitate/supabase/functions/enviar-certificados" "$WORK/capacitate/supabase/functions/admin-invite-user" "$DIR/volumes/functions/"
+for f in _shared enviar-confirmacao enviar-certificados admin-invite-user certificados; do cp -r "$WORK/capacitate/supabase/functions/$f" "$DIR/volumes/functions/"; done
 
 # 3. Segredos novos e configuração
 say "Gerando chaves e configurando"
@@ -114,29 +114,31 @@ set_env SMTP_ADMIN_EMAIL "$SENDER"
 set_env SMTP_SENDER_NAME "\"$SENDER_NAME\""
 set_env FUNCTIONS_VERIFY_JWT "false"
 
-# Modelos de e-mail em português (lidos do GitHub) e segredos das Edge Functions
-T="$REPO_RAW/supabase/templates"
+# Modelos de e-mail em português (pasta email/ publicada pela Vercel) e segredos das Edge Functions
+T="$SITE_URL/email"
 cat > "$DIR/docker-compose.override.yml" <<EOF
 services:
   auth:
     environment:
       GOTRUE_MAILER_TEMPLATES_INVITE: $T/convite.html
-      GOTRUE_MAILER_TEMPLATES_RECOVERY: $T/redefinir-senha.html
-      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: $T/confirmar-email.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: $T/recuperacao.html
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: $T/confirmacao.html
       GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: $T/alterar-email.html
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: $T/link-de-acesso.html
       GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: $T/reautenticacao.html
-      GOTRUE_MAILER_SUBJECTS_INVITE: "Convite para o CapacitaTE - CECATE Centro-Oeste"
-      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Redefinição de senha do CapacitaTE"
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirme o seu e-mail no CapacitaTE"
-      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirme o seu novo e-mail no CapacitaTE"
-      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "Seu link de acesso ao CapacitaTE"
-      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "Código de confirmação do CapacitaTE"
+      GOTRUE_MAILER_SUBJECTS_INVITE: "CapacitaTE — Convite de acesso"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "CapacitaTE — Redefinição de senha"
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "CapacitaTE — Confirme seu cadastro"
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "CapacitaTE — Confirme seu novo e-mail"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "CapacitaTE — Seu link de acesso"
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "CapacitaTE — Código de confirmação"
+      GOTRUE_SMTP_MAX_FREQUENCY: "10s"
   functions:
     environment:
       GMAIL_USER: "$GMAIL_USER"
       GMAIL_APP_PASSWORD: "$GMAIL_PASS"
       MAIL_FROM: "$SENDER_NAME <$SENDER>"
+      PUBLIC_SITE_URL: "$SITE_URL"
 EOF
 chmod 600 "$DIR/.env" "$DIR/docker-compose.override.yml"
 
@@ -164,6 +166,7 @@ update public.app_settings set value = 'http://kong:8000/functions/v1/enviar-cer
 insert into public.app_settings(key, value) values ('rate_limit_enabled', 'true') on conflict (key) do update set value = 'true';
 notify pgrst, 'reload schema';
 SQL
+"${PSQL[@]}" -c "update public.app_settings set value = '$SITE_URL' where key = 'public_base_url';"
 
 # 6. Primeiro administrador (criado já confirmado, sem e-mail)
 say "Criando o administrador $ADMIN_EMAIL"

@@ -5,7 +5,22 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 29/11/2026 · versão **v.4.5.5** · branch ativa desta alteração: `main`.
+Última atualização: 30/11/2026 · versão **v.4.5.6** · feita direto na `main` e copiada na `develop` (pedido do usuário).
+
+**v.4.5.6 (30/11/2026) — login no padrão da PNITE, e-mails novos e certificados com código por e-mail e PDF no Storage (pedidos do usuário, em cima dos certificados do José da v.4.5.4):**
+- **Histórico:** em paralelo, a `develop` recebeu um sistema de certificados próprio (commit `d82c5aa`, "v.4.4.7", guardado no branch local `backup/v4.4.7-certificados-proprios`). Ao sincronizar, a `main` já tinha o do José (v.4.5.3–v.4.5.5). Decisão do usuário: manter a base do José e acrescentar o que faltava; a `develop` volta a ser igual à `main`.
+- **E-mails do login** em `email/` (publicados pela Vercel em `https://capacitate.vercel.app/email/`; visual da PNITE): `recuperacao`, `convite`, `confirmacao`, `link-de-acesso`, `alterar-email`, `reautenticacao` + `logo_cecate.png`. Substituem `supabase/templates/` (apagada). Ativação: `email/README.md` (bloco `auth` do `docker-compose.override.yml`). `instalar-supabase.sh` já usa os novos endereços, copia todas as funções e grava `public_base_url`.
+- **Login:** mensagens do Auth em português (`auth.translateError`), botão de mostrar/ocultar senha, "Esqueci minha senha" com contagem "Enviar de novo em Ns" (10 s ou o tempo pedido pelo servidor, `GOTRUE_SMTP_MAX_FREQUENCY=10s`).
+- **E-mails dos participantes** com o mesmo visual (`supabase/functions/_shared/email.ts`, usado por `enviar-confirmacao`, `enviar-certificados` e `certificados`). A lógica do José foi mantida (link do certificado na avaliação, rodada de hora em hora, lembrete). `public_base_url` do GitHub Pages é ignorado (usa `PUBLIC_SITE_URL`, padrão Vercel).
+- **Migração 0008_certificados_codigo_storage.sql** (também no fim do `schema.sql`):
+  - "Meus certificados" (`publico/certificado.html`): CPF → **código de 6 dígitos no e-mail do cadastro** (15 min, 5 tentativas, só o último vale; e-mail pela `enviar-confirmacao`) → acesso de 1 h na aba (`public_certificates_by_token`). `public_certificate_check` e `public_certificates_by_cpf` (data de nascimento) deixam de ser públicas. O link `?c=<código>` do e-mail/QR continua igual.
+  - **PDF no Storage:** bucket privado `certificados` (`<capacitação>/<código>.pdf`), colunas `certificates.pdf_path/pdf_at`, políticas do Storage para quem edita/vê a Avaliação da capacitação, RPC `staff_certificate_pdf_saved`. O PDF é gerado no navegador com o modelo do José (`certificatePdf.js`) e enviado pelo painel (`js/core/certificateStore.js`). A página pública baixa o arquivo guardado (Edge Function nova `certificados`, `stored`) e, sem arquivo, gera na hora.
+  - `staff_issue_certificates(capacitação)`: emite para todos com presença ou avaliação (inclusive anteriores à 0007); liberação continua após a avaliação.
+- **Painel:** Avaliação › Certificados ganhou "Emitir para todos com presença ou avaliação", "Guardar PDFs no Supabase", "Enviar por e-mail com o PDF" (lote) e, por pessoa, "Baixar" (arquivo guardado) e "Enviar/Reenviar e-mail"; busca por nome ou CPF; selo "PDF guardado". Administração › Certificados ganhou **"Todos os certificados"** (todas as capacitações; busca por nome, CPF ou código; baixar; enviar e-mail).
+- Corrigido: contagem regressiva dos formulários públicos (regex `/Aguarde (d+) segundos/` sem a barra).
+- **Encontrado no servidor (30/11):** `enviar-confirmacao` responde "could not find an appropriate entrypoint" (função mal instalada em `volumes/functions`): nenhum e-mail de confirmação sai. Nenhuma das migrações 0007/0008 está aplicada. Correção: `scripts/servidor/atualizar-servidor.sh` (copia as 5 pastas de funções, aplica 0006/0007/0008, acerta `confirmation_function_url`, `certificates_function_url` e `public_base_url`, recria `functions` e `auth`).
+- Validações: testes 50/50 e 16/16; login, "Meus certificados" (código, lista, PDF guardado e gerado) e `certificateStore` testados no navegador com respostas simuladas; SQL analisado com pglast (0008: 31 comandos; schema.sql: 348) e corpos PL/pgSQL; Edge Functions empacotadas com esbuild. **Não executados no servidor** (SQL, Storage e funções).
+- **Pendente do usuário:** rodar `atualizar-servidor.sh`; trocar o bloco `auth` do `docker-compose.override.yml` (email/README.md) e pôr `PUBLIC_SITE_URL` em `functions`; `DISABLE_SIGNUP=true`; `SITE_URL`/`ADDITIONAL_REDIRECT_URLS` com a Vercel.
 
 **v.4.5.5 (pedidos do usuário):** (a) texto do comprovante da avaliação: "Você pode acessar seus certificados aqui:
 Meus certificados"; (b) Cadastro da capacitação › "Cadastrar Município Convocado" (Tabela 1, `app.js`
@@ -246,9 +261,9 @@ na pasta dele); atualizar este backlog em toda versão.
 | Administração | `js/modules/admin/` |
 | Relatório (assistente de 12 etapas, modo cadastro) | `js/app.js` (`openWizard(id, passo, { mode })`) + `js/modules/relatorio/module.js` |
 | Páginas públicas | `publico/` (motor `publico.js`, esquema em `js/core/formSchema.js`) |
-| SQL | `supabase/migrations/0001…0004f` e `supabase/schema.sql` (tudo, idempotente) |
-| Edge Functions | `supabase/functions/admin-invite-user`, `supabase/functions/enviar-confirmacao` |
-| Modelos de e-mail do Auth | `supabase/templates/` |
+| SQL | `supabase/migrations/0001…0008` e `supabase/schema.sql` (tudo menos a 0005, idempotente) |
+| Edge Functions | `supabase/functions/admin-invite-user`, `enviar-confirmacao`, `enviar-certificados`, `certificados` e `_shared/` |
+| Modelos de e-mail do Auth | `email/` (publicados pela Vercel; ver `email/README.md`) |
 | Testes | `scripts/testes-core.html` (+ `node scripts/testes-core.js`), `scripts/validar-exportacao.html` (servidor local) |
 
 **IDs úteis:** 16ª CTE `cap_1792886367131` (Pontes e Lacerda/MT); 17ª CTE `cap_1792950620999` (Goiânia/GO, formulários
@@ -269,7 +284,7 @@ do usuário em rascunho, incluindo 2 formulários de presença por dia do modelo
   usuário — peça a ele se precisar, nunca grave em arquivo).
 - **E-mails:** enviados pelo SMTP do Gmail da conta `morato@ufg.br`, com remetente `cecate@ufg.br` (alias já
   autorizado no Gmail). Resend e domínio próprio foram descartados (sem custo e sem depender da TI).
-  Modelos em português em `supabase/templates/` (os seis foram colados no Supabase pelo usuário).
+  Modelos em português em `email/` (v.4.5.6; lidos pelo servidor por URL da Vercel). Antes ficavam em `supabase/templates/`.
 - **Segundo fator** dos formulários públicos: data de nascimento (ou e-mail, se não houver data). Não remover sem
   decisão explícita do usuário (LGPD).
 - **Sem domínio próprio por enquanto**; Site URL = GitHub Pages.
@@ -399,7 +414,7 @@ Ordem para um projeto novo: `supabase/schema.sql` contém tudo (idempotente). De
 
 0. **E-mail de confirmação:** criar os segredos `GMAIL_USER` e `GMAIL_APP_PASSWORD` em Edge Functions > Secrets e rodar a 0004e e a 0004f no SQL Editor.
 1. Configurar o e-mail de confirmação: publicar `enviar-confirmacao` (Verify JWT desligado), segredos `GMAIL_USER` e `GMAIL_APP_PASSWORD`, e rodar `supabase/migrations/0004e_email_gatilhos.sql` (gatilhos no lugar dos webhooks, que no painel novo ficam em Integrations).
-   Opcional: colar de novo os modelos de `supabase/templates/` (correção da faixa laranja do topo).
+   Modelos do login: ver `email/README.md` (v.4.5.6).
 2. Abrir os formulários (estão em rascunho) quando quiser divulgar os links.
 3. Limpar as pessoas de teste (SQL abaixo).
 4. Testar no celular real e ler o QR.

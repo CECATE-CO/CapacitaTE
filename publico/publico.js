@@ -1,11 +1,11 @@
 /**
  * CapacitaTE - Motor dos Formulários Públicos (inscrição, presença e avaliação; sem login)
  * Lê o esquema de js/core/formSchema.js (fonte: .agents/specs/formularios.md) e desenha as telas.
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 (function () {
-  const VERSION = 'v.4.5.5';
+  const VERSION = 'v.4.5.6';
   const MODULE = document.body.dataset.module; // inscricao | presenca | avaliacao
   const RPC_SUBMIT = { inscricao: 'public_submit_registration', presenca: 'public_submit_attendance', avaliacao: 'public_submit_evaluation' };
   const MODULE_TITLES = { inscricao: 'Formulário de Inscrição', presenca: 'Lista de Presença', avaliacao: 'Avaliação da Capacitação' };
@@ -41,7 +41,7 @@
    * Devolve true quando a mensagem era de bloqueio.
    */
   function startCooldown(message, btn, msgEl, label) {
-    const m = /Aguarde (d+) segundos/.exec(message || '');
+    const m = /Aguarde (\d+) segundos/.exec(message || '');
     if (!m) return false;
     let left = parseInt(m[1], 10);
     btn.disabled = true;

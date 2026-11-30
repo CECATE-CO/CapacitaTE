@@ -30,7 +30,7 @@
 | Edge Function `enviar-confirmacao` (e-mail após inscrição/presença/avaliação) | `supabase/functions/enviar-confirmacao/index.ts` | `supabase functions deploy` |
 | Segredos das funções: `GMAIL_USER`, `GMAIL_APP_PASSWORD` (opcional `MAIL_FROM`) | painel: Edge Functions > Secrets | arquivo `.env` das functions (ver 3.3) |
 | SMTP do Auth (Gmail `smtp.gmail.com:465`, usuário `morato@ufg.br`, remetente `cecate@ufg.br`) | painel: Authentication > Emails > SMTP | variáveis `SMTP_*` do docker (ver 3.2) |
-| Modelos de e-mail do Auth (6) em português | `supabase/templates/*.html` | variáveis `MAILER_TEMPLATES_*` ou pasta montada (ver 3.2) |
+| Modelos de e-mail do Auth (6) em português | `email/*.html` (publicados pela Vercel) | variáveis `MAILER_TEMPLATES_*` ou pasta montada (ver 3.2) |
 | Site URL e Redirect URLs | painel: Authentication > URL Configuration | `SITE_URL` e `ADDITIONAL_REDIRECT_URLS` (ver 3.2) |
 | Cadastro aberto desligado | painel: Authentication > Providers > Email | `DISABLE_SIGNUP=true` / `GOTRUE_DISABLE_SIGNUP=true` |
 | Confirmação de e-mail obrigatória | padrão do Auth | `ENABLE_EMAIL_AUTOCONFIRM=false` |
@@ -40,8 +40,9 @@
 | Endereço e chave pública no front-end | `js/core/config.js` (`SUPABASE_CONFIG`) e `.env`/`js/env.local.js` | trocar (ver 3.5) |
 | Páginas públicas | GitHub Pages (`https://mathmorato.github.io/CapacitaTE/`) | não depende do Supabase; só da URL/chave em `config.js` |
 
-Não usamos: Storage (fotos e PDFs do relatório ficam no IndexedDB do navegador; a foto do perfil fica em
-`profiles.avatar`), Realtime, cron (pg_cron), Vault, buckets nem políticas de Storage.
+Storage: só o bucket privado `certificados` (PDFs dos certificados, criado pela 0008).
+Não usamos: Storage para fotos e PDFs do relatório (ficam no IndexedDB do navegador; a foto do perfil fica em
+`profiles.avatar`), Realtime nem Vault. pg_cron: só a rodada de hora em hora dos certificados (0007).
 
 ---
 
@@ -60,7 +61,7 @@ Não usamos: Storage (fotos e PDFs do relatório ficam no IndexedDB do navegador
 ### 3.1 Banco
 1. Subir os containers.
 2. No Studio local (SQL Editor) rodar `supabase/schema.sql` inteiro (é idempotente) **ou** as migrações na ordem:
-   0001 → 0002 → 0002b → 0003 → 0004 → 0004b → 0004c → 0004d → 0004e → 0004f → 0004g → 0004h → 0004i → 0004j (e, por último, 0005) → 0006.
+   0001 → 0002 → 0002b → 0003 → 0004 → 0004b → 0004c → 0004d → 0004e → 0004f → 0004g → 0004h → 0004i → 0004j (e, por último, 0005) → 0006 → 0007 → 0008.
 3. Conferir: `select public.auth_setup_status();` deve responder `{"installed": true, ...}`.
 
 ### 3.2 Auth (arquivo `.env` do docker)
@@ -74,7 +75,7 @@ Não usamos: Storage (fotos e PDFs do relatório ficam no IndexedDB do navegador
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `465` |
 | `SMTP_USER` / `SMTP_PASS` | `morato@ufg.br` / senha de app de 16 letras |
 | `SMTP_ADMIN_EMAIL` / `SMTP_SENDER_NAME` | `cecate@ufg.br` / `CECATE Centro-Oeste` |
-| Modelos | `MAILER_TEMPLATES_INVITE`, `..._RECOVERY`, `..._CONFIRMATION`, `..._EMAIL_CHANGE`, `..._MAGIC_LINK`, `..._REAUTHENTICATION` apontando para URLs onde os arquivos de `supabase/templates/` estejam publicados (o GoTrue lê modelos por URL), e `MAILER_SUBJECTS_*` com os assuntos indicados no topo de cada arquivo |
+| Modelos | `GOTRUE_MAILER_TEMPLATES_*` apontando para `https://capacitate.vercel.app/email/*.html` e `GOTRUE_MAILER_SUBJECTS_*` (bloco pronto em `email/README.md`) |
 
 ### 3.3 Edge Functions
 1. Copiar `supabase/functions/admin-invite-user` e `supabase/functions/enviar-confirmacao` para `volumes/functions/` do docker.

@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Tela de Login (card central, logos CECATE, e-mail + senha, esqueci minha senha)
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
@@ -9,6 +9,28 @@ window.CapacitaTE = window.CapacitaTE || {};
   const ICON = 'viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
   let overlay = null;
+  const FORGOT_LABEL = 'Esqueci minha senha';
+  const RESEND_SECONDS = 10; // igual ao GOTRUE_SMTP_MAX_FREQUENCY do servidor (email/README.md)
+
+  // Botão de olho para mostrar/ocultar a senha (como na PNITE)
+  const EYE = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
+  const EYE_OFF = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line>';
+  const eye = (id) => `<button type="button" class="pwd-toggle" data-target="${id}" aria-label="Mostrar senha" aria-pressed="false"><svg ${ICON}>${EYE}</svg></button>`;
+
+  // Contagem no botão "Esqueci minha senha" (o servidor só aceita um novo e-mail depois de alguns segundos)
+  let forgotTimer = null;
+  function forgotCooldown(btn, seconds) {
+    clearInterval(forgotTimer);
+    let left = seconds;
+    btn.disabled = true;
+    const tick = () => {
+      if (left <= 0) { clearInterval(forgotTimer); btn.disabled = false; btn.textContent = FORGOT_LABEL; return; }
+      btn.textContent = `Enviar de novo em ${left}s`;
+      left--;
+    };
+    forgotTimer = setInterval(tick, 1000);
+    tick();
+  }
 
   /**
    * Força da senha (0 a 4) com dicas do que falta. Mínimo aceito: 2 ("Razoável") e 8 caracteres.
@@ -55,7 +77,7 @@ window.CapacitaTE = window.CapacitaTE || {};
           </div>
           <div class="form-group">
             <label class="form-label" for="auth-password">Senha</label>
-            <input type="password" id="auth-password" class="form-control" autocomplete="current-password" required>
+            <div class="pwd-wrap"><input type="password" id="auth-password" class="form-control" autocomplete="current-password" required>${eye('auth-password')}</div>
           </div>
           <button type="submit" class="btn btn-primary auth-submit" id="auth-submit-btn">
             <svg ${ICON}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
@@ -67,14 +89,14 @@ window.CapacitaTE = window.CapacitaTE || {};
         <form id="auth-recovery-form" class="auth-form" style="display:none;" novalidate>
           <div class="form-group">
             <label class="form-label" for="auth-new-password">Nova senha</label>
-            <input type="password" id="auth-new-password" class="form-control" autocomplete="new-password" minlength="8" required aria-describedby="auth-strength-text auth-strength-tips">
+            <div class="pwd-wrap"><input type="password" id="auth-new-password" class="form-control" autocomplete="new-password" minlength="8" required aria-describedby="auth-strength-text auth-strength-tips">${eye('auth-new-password')}</div>
             <div class="pwd-strength" aria-hidden="true"><div class="pwd-strength-bar" id="auth-strength-bar"></div></div>
             <div class="pwd-strength-text" id="auth-strength-text" aria-live="polite"></div>
             <ul class="pwd-strength-tips" id="auth-strength-tips"></ul>
           </div>
           <div class="form-group">
             <label class="form-label" for="auth-new-password2">Confirme a nova senha</label>
-            <input type="password" id="auth-new-password2" class="form-control" autocomplete="new-password" required aria-describedby="auth-match-text">
+            <div class="pwd-wrap"><input type="password" id="auth-new-password2" class="form-control" autocomplete="new-password" required aria-describedby="auth-match-text">${eye('auth-new-password2')}</div>
             <div class="pwd-strength-text" id="auth-match-text" aria-live="polite"></div>
           </div>
           <button type="submit" class="btn btn-primary auth-submit" id="auth-recovery-btn">Salvar senha</button>
@@ -101,16 +123,33 @@ window.CapacitaTE = window.CapacitaTE || {};
         btn.disabled = false;
       }
     });
-    overlay.querySelector('#auth-forgot-btn').addEventListener('click', async () => {
-      const email = overlay.querySelector('#auth-email').value;
-      if (!email) return msg('Digite o seu e-mail acima e clique de novo em "Esqueci minha senha".', 'info');
+    const forgotBtn = overlay.querySelector('#auth-forgot-btn');
+    forgotBtn.addEventListener('click', async () => {
+      const email = overlay.querySelector('#auth-email').value.trim();
+      if (!email) { overlay.querySelector('#auth-email').focus(); return msg('Digite o seu e-mail acima e clique de novo em "Esqueci minha senha".', 'info'); }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return msg('Digite um e-mail válido.', 'error');
+      forgotBtn.disabled = true;
+      msg('Enviando...', 'info');
       try {
         await CapacitaTE.auth.resetPassword(email);
-        msg('Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha.', 'success');
+        msg('Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha. Confira também a caixa de spam.', 'success');
+        forgotCooldown(forgotBtn, RESEND_SECONDS);
       } catch (err) {
         msg(err.message, 'error');
+        const wait = /aguarde (\d+) segundos/i.exec(err.message || '');
+        if (wait) forgotCooldown(forgotBtn, parseInt(wait[1], 10));
+        else forgotBtn.disabled = false;
       }
     });
+    overlay.querySelectorAll('.pwd-toggle').forEach(btn => btn.addEventListener('click', () => {
+      const input = overlay.querySelector(`#${btn.dataset.target}`);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(show));
+      btn.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+      btn.querySelector('svg').innerHTML = show ? EYE_OFF : EYE;
+      input.focus();
+    }));
     const pwd1 = overlay.querySelector('#auth-new-password');
     const pwd2 = overlay.querySelector('#auth-new-password2');
     const updateStrength = () => {
@@ -141,7 +180,7 @@ window.CapacitaTE = window.CapacitaTE || {};
         setTimeout(() => window.location.reload(), 900);
       } catch (err) {
         btn.disabled = false;
-        msg(/same|different/i.test(err.message) ? 'A nova senha precisa ser diferente da atual.' : err.message, 'error');
+        msg(err.message, 'error');
       }
     });
     return overlay;

@@ -4480,6 +4480,15 @@ body.light-theme .auth-link { color: var(--accent-primary-hover); }
 .auth-message { min-height: 1.2em; margin: 1rem 0 0; font-size: 0.85rem; text-align: center; color: var(--text-secondary); }
 .auth-message-error { color: var(--accent-danger); font-weight: 600; }
 .auth-message-success { color: var(--accent-success); font-weight: 600; }
+/* Mostrar/ocultar senha (v.4.5.6) */
+.pwd-wrap { position: relative; }
+.pwd-wrap .form-control { padding-right: 2.75rem; }
+.pwd-toggle { position: absolute; top: 50%; right: 0.35rem; transform: translateY(-50%); width: 2.25rem; height: 2.25rem; display: inline-flex; align-items: center; justify-content: center; background: none; border: none; border-radius: 6px; color: var(--text-muted); cursor: pointer; }
+.pwd-toggle:hover { color: var(--text-primary); }
+.pwd-toggle:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.auth-link:disabled { opacity: 0.65; cursor: default; text-decoration: none; }
+/* Certificado guardado no Storage (v.4.5.6) */
+.cert-stored { display: inline-block; margin-left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: 99px; font-size: 0.72rem; font-weight: 600; background: rgba(16, 185, 129, 0.14); color: var(--accent-success); white-space: nowrap; }
 
 /* Usuário conectado no menu lateral: clique abre o menu (Editar perfil / Sair) */
 .sidebar-user-wrap { position: relative; margin: 0.25rem 0.75rem 0.9rem; }

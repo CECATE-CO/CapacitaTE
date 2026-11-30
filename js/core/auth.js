@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Login, Sessão, Perfil e Permissões do Usuário Atual (Supabase Auth)
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
@@ -24,6 +24,25 @@ window.CapacitaTE = window.CapacitaTE || {};
   // o app limpa o hash depois, então guarda agora
   const linkType = ((window.location.hash || '').match(/type=(recovery|invite)/) || [])[1] || null;
   const openedFromRecoveryLink = !!linkType;
+
+  /**
+   * Mensagens do Supabase Auth em português (mesmas regras da PNITE). "Aguarde N segundos" ativa a contagem na tela de login.
+   */
+  function translateAuthError(message) {
+    const txt = String(message || '');
+    if (/Invalid login credentials|invalid.*(password|credentials)/i.test(txt)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed|confirm/i.test(txt)) return 'Confirme o seu e-mail pelo link enviado antes de entrar.';
+    if (/same.*password|different from the old/i.test(txt)) return 'A nova senha precisa ser diferente da atual.';
+    if (/Password should be at least/i.test(txt)) return 'A senha é curta demais. Use pelo menos 8 caracteres.';
+    if (/weak|pwned|compromised/i.test(txt)) return 'Esta senha é fraca ou já apareceu em vazamentos. Escolha outra.';
+    const wait = txt.match(/after (\d+) seconds?/i);
+    if (wait) return `Por segurança, aguarde ${wait[1]} segundos para pedir um novo e-mail.`;
+    if (/rate limit|too many/i.test(txt)) return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
+    if (/User not allowed|not authorized|Signups not allowed/i.test(txt)) return 'Este e-mail não tem acesso ao CapacitaTE. Peça o acesso a um administrador.';
+    if (/expired|invalid.*(token|link)|otp/i.test(txt)) return 'O link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".';
+    if (/fetch|network|Failed to/i.test(txt)) return 'Sem conexão com o servidor. Verifique a internet e tente novamente.';
+    return txt || 'Não foi possível concluir a operação.';
+  }
 
   let resolveReady;
   const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -165,11 +184,7 @@ window.CapacitaTE = window.CapacitaTE || {};
       const client = this.client();
       if (!client) throw new Error('A nuvem não está configurada. Use Configurações > Conexão com a Nuvem.');
       const { data, error } = await client.auth.signInWithPassword({ email: String(email).trim(), password });
-      if (error) {
-        if (/confirm/i.test(error.message)) throw new Error('Confirme o seu e-mail pelo link enviado antes de entrar.');
-        if (/invalid/i.test(error.message)) throw new Error('E-mail ou senha incorretos.');
-        throw new Error(error.message);
-      }
+      if (error) throw new Error(translateAuthError(error.message));
       const ok = await this.loadProfile(data.user);
       if (!ok) return false;
       if (this.setup?.installed && CapacitaTE.audit) CapacitaTE.audit.log('login');
@@ -181,12 +196,12 @@ window.CapacitaTE = window.CapacitaTE || {};
       const client = this.client();
       const redirectTo = window.location.href.split('#')[0];
       const { error } = await client.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(translateAuthError(error.message));
     },
 
     async updatePassword(password) {
       const { error } = await this.client().auth.updateUser({ password });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(translateAuthError(error.message));
     },
 
     async signOut() {
@@ -247,5 +262,6 @@ window.CapacitaTE = window.CapacitaTE || {};
     }
   };
 
+  auth.translateError = translateAuthError;
   CapacitaTE.auth = auth;
 })();

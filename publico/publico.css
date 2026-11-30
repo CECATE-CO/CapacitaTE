@@ -217,3 +217,7 @@ h1, h2, h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; l
 .pub-cert-item .pub-alert { margin: 0.3rem 0 0; }
 a.pub-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .pub-help a { color: var(--accent-gold-text); font-weight: 600; }
+
+/* Código de 6 números enviado ao e-mail (Meus certificados, v.4.5.6) */
+.pub-code-input { font-size: 1.8rem; font-weight: 800; letter-spacing: 0.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+.pub-cert-links { display: flex; justify-content: center; margin-top: 0.5rem; }

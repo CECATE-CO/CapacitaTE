@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Avaliação (formulário, taxa de resposta, médias por item e respostas)
- * Versão: v.4.5.5
+ * Versão: v.4.5.6
  */
 
 (function () {
@@ -13,8 +13,14 @@
    */
   async function certificatesSection(c, training, presentCpfs, evals, canEdit) {
     const { el } = c;
+    const S = CapacitaTE.certificateStore;
     const box = el('div', { class: 'glass-card forms-section' });
-    const { data, error } = await c.client().from('certificates').select('id, code, cpf, full_name, email_sent_at, email_status, reminder_sent_at, created_at').eq('training_id', training.id).order('full_name');
+    // pdf_path/pdf_at vêm da migração 0008; sem ela, cai para as colunas da 0007
+    let res = await c.client().from('certificates').select('id, code, cpf, full_name, training_id, email_sent_at, email_status, reminder_sent_at, created_at, pdf_path, pdf_at').eq('training_id', training.id).order('full_name');
+    if (res.error && /pdf_path|pdf_at/i.test(res.error.message || '')) {
+      res = await c.client().from('certificates').select('id, code, cpf, full_name, training_id, email_sent_at, email_status, reminder_sent_at, created_at').eq('training_id', training.id).order('full_name');
+    }
+    const { data, error } = res;
     if (error) {
       box.append(el('h3', { class: 'forms-section-title', text: 'Certificados' }),
         el('p', { class: 'admin-muted', text: /certificates|schema cache|does not exist|PGRST20/i.test(error.message || '') ? 'A migração 0007 (certificados) ainda não foi aplicada no Supabase.' : c.errMsg(error) }));
@@ -23,11 +29,12 @@
     const evaluated = new Set(evals.map(e => e.cpf));
     // Liberado = avaliou (a avaliação também gera o certificado, mesmo sem presença registrada)
     const certs = (data || []).map(x => Object.assign(x, { ok: evaluated.has(x.cpf) }));
-    const liberados = certs.filter(x => x.ok).length;
+    const liberados = certs.filter(x => x.ok);
     const listBox = el('div');
+    const progress = el('p', { class: 'admin-muted', role: 'status', 'aria-live': 'polite', style: 'margin:0.4rem 0 0;' });
     let term = '';
     const status = (x) => {
-      if (x.ok) return el('span', { class: 'cert-status-ok', text: 'Liberado' });
+      if (x.ok) return el('span', {}, [el('span', { class: 'cert-status-ok', text: 'Liberado' }), x.pdf_path ? el('span', { class: 'cert-stored', title: `PDF guardado no Supabase em ${c.fmtDateTime(x.pdf_at)}`, text: 'PDF guardado' }) : null]);
       if (!presentCpfs.has(x.cpf)) return el('span', { class: 'cert-status-wait', text: 'Sem presença e sem avaliação' });
       return el('span', { class: 'cert-status-wait', text: 'Aguardando avaliação' });
     };
@@ -40,46 +47,85 @@
       if (!presentCpfs.has(x.cpf)) return '—';
       return x.reminder_sent_at ? `Lembrete da avaliação enviado em ${c.fmtDateTime(x.reminder_sent_at)}` : 'Lembrete da avaliação sai ao fim da capacitação';
     };
+    const busy = (on) => box.querySelectorAll('button').forEach(b => { b.disabled = on; });
     const download = async (x, btn) => {
       btn.disabled = true;
-      try {
-        const res = await c.client().rpc('public_certificate', { p_code: x.code });
-        if (res.error) throw res.error;
-        if (!res.data || !res.data.available) throw new Error((res.data && res.data.reason) || 'Certificado ainda não liberado.');
-        await CapacitaTE.certificatePdf.download(res.data);
-      } catch (err) { c.toast(c.errMsg(err), 'error'); }
+      try { await S.download(x, { number: training.number, canStore: canEdit }); draw(); }
+      catch (err) { c.toast(c.errMsg(err), 'error'); }
       finally { btn.disabled = false; }
+    };
+    const sendEmails = async (list, label) => {
+      if (!list.length) return c.toast('Ninguém para enviar.', 'info');
+      busy(true);
+      try {
+        // Guarda antes os PDFs que faltam, para irem anexos
+        for (const [i, x] of list.filter(y => !y.pdf_path).entries()) {
+          progress.textContent = `Guardando os PDFs no Supabase: ${i + 1}...`;
+          await S.ensureStored(x);
+        }
+        const r = await S.email(list.map(x => x.code), (sent, fail, total) => { progress.textContent = `E-mails enviados: ${sent} de ${total}${fail ? ` · ${fail} com erro` : ''}`; });
+        c.toast(`${label}: ${r.sent} enviado(s)${r.failed.length ? `, ${r.failed.length} com erro (${r.failed[0].name || ''}: ${r.failed[0].error})` : ''}.`, r.failed.length ? 'warning' : 'success');
+        c.rerender();
+      } catch (err) { c.toast(c.errMsg(err), 'error'); busy(false); }
+    };
+    const storeAll = async () => {
+      const missing = liberados.filter(x => !x.pdf_path);
+      if (!missing.length) return c.toast('Todos os certificados liberados já estão guardados.', 'info');
+      busy(true);
+      let done = 0;
+      try {
+        for (const x of missing) {
+          await S.ensureStored(x);
+          done++;
+          progress.textContent = `PDFs guardados no Supabase: ${done} de ${missing.length}`;
+        }
+        c.toast(`${done} PDF(s) guardado(s) no Supabase.`, 'success');
+        c.rerender();
+      } catch (err) { c.toast(`${done} guardado(s). Parou em um erro: ${c.errMsg(err)}`, 'error'); busy(false); }
     };
     const draw = () => {
       listBox.textContent = '';
+      const digits = term.replace(/\D/g, '');
       const rows = certs
-        .filter(x => !term || `${x.full_name || ''}`.toLowerCase().includes(term))
+        .filter(x => !term || `${x.full_name || ''}`.toLowerCase().includes(term) || (digits.length >= 3 && x.cpf.includes(digits)))
         .map(x => el('tr', {}, [
           el('td', { text: x.full_name || '—' }),
           el('td', { text: c.maskCpf(x.cpf) }),
           el('td', {}, status(x)),
           el('td', { class: 'admin-muted', text: mail(x) }),
-          el('td', { class: 'perm-col' }, x.ok ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Baixar', onclick: (e) => download(x, e.currentTarget) }) : null)
+          el('td', { class: 'perm-col' }, x.ok ? el('div', { class: 'admin-actions' }, [
+            el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Baixar', onclick: (e) => download(x, e.currentTarget) }),
+            canEdit ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: x.email_status === 'enviado' ? 'Reenviar e-mail' : 'Enviar e-mail', onclick: () => sendEmails([x], `E-mail para ${x.full_name || 'participante'}`) }) : null
+          ]) : null)
         ]));
       listBox.append(c.table(['Nome', 'CPF', 'Situação', 'E-mail', ''], rows, term ? 'Nada encontrado.' : 'Nenhum certificado ainda: eles são gerados quando a presença é registrada ou a avaliação é respondida.'));
     };
     const publicPage = `${CapacitaTE.config.getPublicBaseUrl()}/publico/certificado.html`;
-    const sendBtn = canEdit ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Enviar e-mails pendentes agora', onclick: async (e) => {
-      const btn = e.currentTarget; btn.disabled = true;
-      try {
+    const run = (fn) => async (e) => { const btn = e.currentTarget; btn.disabled = true; try { await fn(); } catch (err) { c.toast(c.errMsg(err), 'error'); } finally { btn.disabled = false; } };
+    const notSent = liberados.filter(x => x.email_status !== 'enviado');
+    const notStored = liberados.filter(x => !x.pdf_path);
+    const actions = canEdit ? el('div', { class: 'admin-actions', style: 'margin-bottom:0.7rem;' }, [
+      el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Emitir para todos com presença ou avaliação', title: 'Cria o certificado de quem ainda não tem (inclusive presenças anteriores aos certificados). A liberação continua sendo após a avaliação.', onclick: run(async () => {
+        const r = await c.client().rpc('staff_issue_certificates', { p_training: training.id });
+        if (r.error) throw (/staff_issue_certificates|schema cache|PGRST202/i.test(r.error.message || '') ? new Error('Rode a migração 0008 no Supabase.') : r.error);
+        c.toast(`${r.data.issued_now} certificado(s) novo(s); ${r.data.total} no total.`, 'success');
+        c.rerender();
+      }) }),
+      el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: !notStored.length, text: `Guardar PDFs no Supabase (${notStored.length})`, onclick: storeAll }),
+      el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: !notSent.length, text: `Enviar por e-mail com o PDF (${notSent.length})`, onclick: () => sendEmails(notSent, 'Certificados por e-mail') }),
+      el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Rodada automática agora', title: 'Antecipa a rodada de hora em hora: certificados pendentes e lembretes da avaliação', onclick: run(async () => {
         const { error: err } = await c.client().rpc('staff_send_certificate_emails');
         if (err) throw err;
         c.toast('Pedido enviado. Os certificados pendentes e os lembretes da avaliação (capacitações já terminadas) saem em instantes, até 15 por rodada.', 'success');
-      } catch (err) { c.toast(c.errMsg(err), 'error'); }
-      finally { btn.disabled = false; }
-    } }) : null;
+      }) })
+    ]) : null;
     box.append(
-      el('div', { class: 'forms-toolbar' }, [el('h3', { class: 'forms-section-title', text: `Certificados (${liberados} liberados de ${certs.length})` }), c.searchBox(v => { term = v; draw(); }, 'Buscar por nome')]),
+      el('div', { class: 'forms-toolbar' }, [el('h3', { class: 'forms-section-title', text: `Certificados (${liberados.length} liberados de ${certs.length})` }), c.searchBox(v => { term = v; draw(); }, 'Buscar por nome ou CPF')]),
       el('p', { class: 'admin-muted', style: 'margin:0 0 0.7rem;' }, [
-        'O certificado é gerado na presença ou na avaliação e liberado na hora em que a pessoa responde à avaliação: ela pode gerar o PDF no próprio comprovante, e o link vai no e-mail de confirmação da avaliação. Quem tem presença e não avaliou recebe, a partir das 18h do último dia da capacitação, um e-mail com o link da avaliação (último passo para o certificado). As pessoas também baixam pelo CPF em ',
-        el('a', { href: publicPage, target: '_blank', rel: 'noopener', class: 'cert-link', text: publicPage }), '.'
+        'O certificado é gerado na presença ou na avaliação e liberado na hora em que a pessoa responde à avaliação. O PDF fica guardado no Supabase (Storage) ao baixar, ao enviar por e-mail ou pelo botão "Guardar PDFs". A pessoa também baixa os certificados em ',
+        el('a', { href: publicPage, target: '_blank', rel: 'noopener', class: 'cert-link', text: publicPage }), ', com o CPF e um código enviado ao e-mail.'
       ]),
-      sendBtn ? el('div', { class: 'admin-actions', style: 'margin-bottom:0.7rem;' }, sendBtn) : null,
+      actions, progress,
       listBox
     );
     draw();
