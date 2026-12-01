@@ -6,11 +6,11 @@
  * e, se ainda não houver arquivo guardado, gera o PDF aqui com o mesmo modelo.
  * Funções do servidor: public_certificate (0007), public_certificate_request_code, public_certificate_verify_code e
  * public_certificates_by_token (0008).
- * Versão: v.4.5.8
+ * Versão: v.4.5.9
  */
 
 (function () {
-  const VERSION = 'v.4.5.8';
+  const VERSION = 'v.4.5.9';
   const NETWORK_ERROR = 'Não foi possível consultar. Verifique sua conexão e tente novamente.';
   const CONTACTS = 'Dúvidas: WhatsApp (62) 3209-6723 · Instagram @cecate.co · https://cecate.fct.ufg.br/';
   const cpfLib = CapacitaTE.cpf;

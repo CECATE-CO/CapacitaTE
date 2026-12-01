@@ -4,7 +4,7 @@
  * como <capacitação>/<código>.pdf; staff_certificate_pdf_saved registra o arquivo em certificates.pdf_path.
  * Baixar usa sempre o arquivo guardado (link assinado de 5 min). O envio por e-mail com o PDF anexo passa pela
  * Edge Function certificados. Usado pela Avaliação (lista da capacitação) e por Administração › Certificados.
- * Versão: v.4.5.8
+ * Versão: v.4.5.9
  */
 
 window.CapacitaTE = window.CapacitaTE || {};

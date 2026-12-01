@@ -1,6 +1,6 @@
 // CapacitaTE - código compartilhado pelas Edge Functions (enviar-confirmacao, enviar-certificados e certificados)
 // Visual dos e-mails igual ao da pasta email/ (faixa âmbar, logo do CECATE, rodapé grafite) e envio pelo Gmail.
-// Versão: v.4.5.8
+// Versão: v.4.5.9
 import nodemailer from 'npm:nodemailer@6.9.16';
 import { Buffer } from 'node:buffer';
 

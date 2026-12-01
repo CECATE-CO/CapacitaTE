@@ -5,7 +5,12 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 01/12/2026 · versão **v.4.5.8** · `develop` e `main` iguais.
+Última atualização: 01/12/2026 · versão **v.4.5.9** · `develop` e `main` iguais.
+
+**v.4.5.9 (01/12/2026) — portas do ambiente local (pedido do usuário):**
+- **CapacitaTE roda na porta 8100** (`python -m http.server 8100` ou `npx serve . -l 8100`, abrir `http://localhost:8100/`). **A PNITE roda na 8000**: o agente nunca usa, ocupa nem encerra processos nessa porta. Regra nova em `.agents/rules/guidelines.md` §3.5 e resumo no `CLAUDE.md`.
+- Ajustados: §16 de `capacitate-modular.md` (validação por servidor local na 8100), instrução de `scripts/validar-exportacao.html` e `.env.example` (o exemplo `http://localhost:8000` do Supabase saiu; a 8000 local é da PNITE). `.claude/launch.json` local (fora do Git) com a 8100.
+- Não mudou: a 8000 de `scripts/servidor/*.sh` e de `http://kong:8000/...` é o Kong dentro do servidor (docker), não o computador do usuário. Redirect URLs do Auth já aceitam `localhost:*`, então a 8100 funciona no login sem configurar nada.
 
 **v.4.5.8 (01/12/2026) — pré-visualização do certificado com arrastar (pedido do usuário):**
 - Administração › Certificados abre com **"Pré-visualização"**: o PDF de exemplo real (mesmo gerador do certificado) desenhado pelo pdf.js num canvas, com uma alça por elemento. Arrastar (ou setas; Shift = 10 pt) move: texto, cidade e data, QR Code, endereço de validação, bloco de cada assinatura e só a imagem da assinatura. Redesenha a cada mudança do texto/assinaturas. "Voltar às posições padrão" zera tudo. Vale depois de "Salvar modelo" (nova versão do modelo; certificados já emitidos não mudam).
@@ -448,6 +453,7 @@ delete from public.people where full_name = 'Teste Automatizado';
 
 ## 6. Como testar (para o agente)
 
+- **Servidor local na porta 8100** (`http://localhost:8100/`); a 8000 é da PNITE e não pode ser usada nem derrubada (guidelines §3.5).
 - Os testes rodam com Python + Chrome headless via CDP (scripts temporários no scratchpad da sessão, não versionados):
   login na API com a conta robô, criação de formulários temporários com `session_key = 'teste-e2e'`, navegação
   nas páginas públicas a 360 px e limpeza ao final (apagar os `forms` remove as respostas em cascata; `people`

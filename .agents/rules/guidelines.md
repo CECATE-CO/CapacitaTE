@@ -223,6 +223,20 @@ A aplicação opera sob arquitetura híbrida de alta disponibilidade e persistê
    - A aplicação deve inicializar de forma instantânea a partir do cache local do IndexedDB, garantindo que abrir o arquivo `index.html` localmente funcione com velocidade máxima mesmo sem internet.
    - A sincronização em nuvem (`syncFromCloud`) deve rodar em segundo plano de forma não-bloqueante, atualizando o cache local e a interface sempre que houver novidades na nuvem compartilhada.
 
+## 3.5 Ambiente local: portas obrigatórias
+
+No computador do usuário rodam dois projetos ao mesmo tempo, cada um na sua porta fixa:
+
+| Projeto | Porta | Endereço |
+|---|---|---|
+| **CapacitaTE** (este projeto) | **8100** | `http://localhost:8100/` |
+| **PNITE** (outro projeto do usuário) | **8000** | `http://localhost:8000/` |
+
+* Servir o CapacitaTE sempre na **8100**, a partir da raiz do projeto: `python -m http.server 8100` ou `npx serve . -l 8100` (neste computador há também `.claude/launch.json` com essa configuração; a pasta `.claude/` não vai para o Git).
+* **Nunca** usar, ocupar ou encerrar a porta **8000** no computador do usuário: ela é da PNITE. Não matar processos que estejam nela.
+* Testes no navegador (Edge/Chrome headless, páginas públicas, `scripts/*.html`) devem abrir `http://localhost:8100/...`.
+* Não usar `localhost:8000` como endereço do Supabase no `.env` local. A porta 8000 que aparece em `scripts/servidor/*.sh` e em `http://kong:8000/...` é do Kong **dentro do servidor (VPS/docker)**, não do computador do usuário; não alterar.
+
 ---
 
 # 4. Fluxo obrigatório de execução

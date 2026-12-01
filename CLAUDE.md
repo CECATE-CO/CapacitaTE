@@ -15,6 +15,11 @@ Antes de qualquer alteração neste projeto, leia e siga as regras em:
 - Toda alteração gera uma nova versão: rodapé principal e do menu lateral (`index.html`), `this.version` em `js/app.js` e cabeçalhos de todos os `js/*.js`.
 - Mensagem de commit: `v.X.Y.Z: resumo`, com "Versão anterior", "Nova versão", "Alterações" e "Validações".
 
+## Ambiente local (portas)
+
+- **CapacitaTE roda na porta 8100** (`http://localhost:8100/`): `python -m http.server 8100` na raiz (há um `.claude/launch.json` local, fora do Git).
+- **A PNITE roda na porta 8000**: nunca usar, ocupar nem encerrar processos nessa porta. Detalhes em `.agents/rules/guidelines.md`, seção 3.5.
+
 ## Estado atual e backlog
 
 - Antes de continuar qualquer trabalho, leia `.agents/specs/backlog.md`: o que já foi feito, o que está aplicado no Supabase, pendências e decisões combinadas com o usuário. Atualize-o a cada versão.

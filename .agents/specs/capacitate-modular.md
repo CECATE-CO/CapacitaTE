@@ -798,7 +798,7 @@ Cada fase: implementar → validar (seção 16) → incrementar a versão em **t
 Em **toda** fase, registre na seção "Validações" do commit:
 
 1. `node --check` em todos os `js/**/*.js` alterados (sem erros de sintaxe).
-2. O app abre sem erros no console, tanto pelo arquivo local quanto por um servidor local (`npx serve .` ou `python -m http.server`).
+2. O app abre sem erros no console, tanto pelo arquivo local quanto por um servidor local na porta **8100** (`npx serve . -l 8100` ou `python -m http.server 8100`, abrir `http://localhost:8100/`; a 8000 é da PNITE).
 3. **Dark e light** conferidos em todas as telas novas e alteradas, incluindo as páginas públicas, os modais e as tabelas.
 4. Páginas públicas testadas em largura de 360 px (DevTools) e num celular real.
 5. Regressão do Relatório: gerar o .docx da 16ª CTE com os dados de `input/` e comparar com `output/16CTE_Relatório_V01.docx` (mesmo número de tabelas, figuras e seções).

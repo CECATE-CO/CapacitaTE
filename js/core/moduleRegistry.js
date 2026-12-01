@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Registro de Módulos e Menu Lateral Gerado pelo Registro
- * Versão: v.4.5.8
+ * Versão: v.4.5.9
  */
 
 window.CapacitaTE = window.CapacitaTE || {};
