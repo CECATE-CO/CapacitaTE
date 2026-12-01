@@ -1,5 +1,5 @@
 // CapacitaTE - testes do certificado gerado no servidor (supabase/functions/_shared/certificatePdf.ts)
-// Versão: v.4.5.7
+// Versão: v.4.5.8
 // Uso (Node 22.6+ com suporte a TypeScript): node scripts/testes-certificado-servidor.mjs [pasta-de-saída]
 //  1. Paridade: sem imagens de assinatura, o PDF do servidor tem de ser idêntico, byte a byte, ao do navegador
 //     (js/core/certificatePdf.js), para vários nomes, datas e modelos.
@@ -32,16 +32,22 @@ const cases = [
   { code: '0123456789abcdef0123456789abcdef', full_name: 'Matheus Henrique Morato de Moraes', issued_at: '2026-12-01T11:00:00Z', training: { number: 20, polo: 'Acorizal', uf: 'MT', startDate: '2026-11-24', endDate: '2026-11-25', workload: '16' }, template: browser.DEFAULT_TEMPLATE, base_url: 'https://capacitate.vercel.app' },
   { code: 'ffffffffffffffffffffffffffffffff', full_name: 'Ângela Conceição D’Ávila (teste) \\ “aspas” – travessão', training: { number: 1, polo: 'São João d’Aliança', uf: 'GO', startDate: '2026-06-01', endDate: '2026-06-01' }, template: { body: '**{numero}** {nome} {data} {municipio} {carga_horaria} {inexistente}', city: '', signers: [{ name: 'UMA PESSOA', lines: 'Linha 1\nLinha 2' }] }, base_url: 'https://exemplo.org/' },
   { code: 'abcdefabcdefabcdefabcdefabcdefab', full_name: 'Nome Muito Comprido '.repeat(6), training: { number: null, polo: '', uf: '', datesFormatted: '3 a 5 de março', workload: '1h' }, template: { signers: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] }, base_url: 'https://um-endereco-bem-comprido-para-forcar-a-quebra-da-url.exemplo.gov.br/caminho/mais/longo' },
-  { code: '11111111111111111111111111111111', full_name: 'Maria', issued_at: '2026-01-15T12:00:00Z', training: { startDate: '2026-02-27', endDate: '2026-03-02', workload: '8,5 horas' }, template: {}, base_url: 'https://capacitate.vercel.app' }
+  { code: '11111111111111111111111111111111', full_name: 'Maria', issued_at: '2026-01-15T12:00:00Z', training: { startDate: '2026-02-27', endDate: '2026-03-02', workload: '8,5 horas' }, template: {}, base_url: 'https://capacitate.vercel.app' },
+  // Posições ajustadas na pré-visualização (arrastar) — inclusive valores fora do limite, que são cortados
+  { code: '22222222222222222222222222222222', full_name: 'Pessoa com Posições', training: { number: 5, polo: 'Goiás', uf: 'GO', startDate: '2026-05-05' }, template: { positions: { body: { x: 12.5, y: -30 }, city: { x: -40, y: 18 }, qr: { x: 700, y: -400 }, url: { x: -100, y: 5 } }, signers: [{ name: 'A', offsetX: 15, offsetY: -8, position: { x: 10, y: -20 } }, { name: 'B', lines: ['x', 'y', 'z'], position: null }, { name: 'C', position: { x: 9999, y: -9999 } }] }, base_url: 'https://capacitate.vercel.app' }
 ];
 
 for (const [i, data] of cases.entries()) {
   const tpl = noImages(Object.assign({}, browser.DEFAULT_TEMPLATE, data.template));
   const d = Object.assign({}, data, { template: tpl });
-  const a = new Uint8Array(await (await browser.generate(d)).arrayBuffer());
-  const b = await server.generateCertificatePdf(d, bgBytes);
+  const boxesA = []; const boxesB = [];
+  const a = new Uint8Array(await (await browser.generate(d, { boxes: boxesA })).arrayBuffer());
+  const b = await server.generateCertificatePdf(d, bgBytes, { boxes: boxesB });
   const same = a.length === b.length && a.every((v, k) => v === b[k]);
   check(same, `caso ${i + 1}: PDF do servidor diferente do navegador (${a.length} × ${b.length} bytes)`);
+  check(JSON.stringify(boxesA) === JSON.stringify(boxesB), `caso ${i + 1}: caixas da pré-visualização diferentes`);
+  const keys = boxesA.map(x => x.key);
+  check(['body', 'city', 'qr', 'url'].every(k => keys.includes(k)) && boxesA.every(x => [x.x, x.y, x.w, x.h].every(Number.isFinite) && x.w >= 0 && x.h > 0), `caso ${i + 1}: caixas válidas (${keys.join(',')})`);
   check(browser.fileName(d) === server.certificateFileName(d.full_name, d.training.number), `caso ${i + 1}: nome do arquivo`);
 }
 

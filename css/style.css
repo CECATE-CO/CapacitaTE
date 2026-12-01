@@ -4792,6 +4792,33 @@ body.light-theme .forms-counter { color: var(--accent-primary-hover); }
   background: #ffffff; border: 1px solid var(--border-color); color: #5c5c5c; font-size: 0.85rem;
 }
 .cert-sign-preview img { max-width: 100%; max-height: 90px; object-fit: contain; }
+
+/* Pré-visualização do certificado com arrastar (v.4.5.8): PDF real no canvas + alças por cima */
+.cert-stage {
+  position: relative; width: 100%; max-width: 1100px; margin: 0 auto; aspect-ratio: 842 / 595;
+  background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden;
+  touch-action: none; user-select: none;
+}
+.cert-stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cert-stage-overlay { position: absolute; inset: 0; }
+.cert-stage-msg {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem;
+  color: #5c5c5c; font-size: 0.9rem; text-align: center; pointer-events: none;
+}
+.cert-stage-msg[hidden] { display: none; }
+.cert-handle {
+  position: absolute; padding: 0; margin: 0; background: transparent; cursor: grab;
+  border: 1px dashed rgba(29, 111, 196, 0.45); border-radius: 3px;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.cert-handle-sig { z-index: 2; border-color: rgba(196, 120, 29, 0.55); }
+.cert-handle:hover, .cert-handle:focus-visible {
+  background: rgba(29, 111, 196, 0.08); border: 1.5px solid #1d6fc4; outline: none;
+}
+.cert-handle-sig:hover, .cert-handle-sig:focus-visible { background: rgba(196, 120, 29, 0.08); border-color: #c4781d; }
+.cert-handle.is-dragging { cursor: grabbing; z-index: 4; background: transparent; border: 1.5px solid #1d6fc4; }
+.cert-ghost { position: absolute; z-index: 3; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+.cert-veil { position: absolute; z-index: 1; pointer-events: none; background: rgba(255, 255, 255, 0.75); }
 .cert-status-ok { color: var(--accent-emerald-text); font-weight: 600; }
 .cert-status-wait { color: var(--text-muted); }
 .cert-link { color: var(--accent-gold-text); word-break: break-all; }

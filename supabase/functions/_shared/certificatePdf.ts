@@ -1,5 +1,5 @@
 // CapacitaTE - Certificado em PDF gerado no servidor (Edge Functions), sem biblioteca
-// Versão: v.4.5.7
+// Versão: v.4.5.8
 //
 // Porte de js/core/certificatePdf.js (navegador) com o MESMO layout: página A4 paisagem, fundo do modelo do CECATE-CO
 // (JPEG de assets/certificado/fundo.js), texto em Times (WinAnsi, com acentos), assinaturas (PNG com transparência),
@@ -23,8 +23,10 @@ const FONTS: Record<string, [string, string]> = { TR: ['F1', 'Times-Roman'], TB:
 const WIN: Record<number, number> = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-export type Signer = { name?: string; image?: string; scale?: number; offsetY?: number; lines?: string[] | string };
-export type Template = { body?: string; city?: string; defaultWorkload?: string; signers?: Signer[] };
+export type Signer = { name?: string; image?: string; scale?: number; offsetX?: number; offsetY?: number; position?: { x?: number; y?: number } | null; lines?: string[] | string };
+type Offset = { x?: number; y?: number };
+export type Positions = { body?: Offset; city?: Offset; qr?: Offset; url?: Offset };
+export type Template = { body?: string; city?: string; defaultWorkload?: string; signers?: Signer[]; positions?: Positions };
 export type TrainingInfo = { number?: number | null; polo?: string | null; uf?: string | null; startDate?: string | null; endDate?: string | null; datesFormatted?: string | null; workload?: string | null };
 export type CertificateData = { code: string; full_name: string; issued_at?: string; training: TrainingInfo; template?: Template; base_url: string };
 
@@ -147,7 +149,9 @@ function layoutParagraph(text: string, size: number, maxW: number) {
   return lines;
 }
 
-function drawParagraph(ops: string[], text: string, opts: { size: number; maxW: number; maxLines: number; centerTop: number }) {
+type Box = { x: number; y: number; w: number; h: number };
+function drawParagraph(ops: string[], text: string, opts: { size: number; maxW: number; maxLines: number; centerTop: number; cx: number }): Box {
+  const cx = opts.cx;
   let size = opts.size;
   let lines = layoutParagraph(text, size, opts.maxW);
   while (lines.length > opts.maxLines && size > 9) { size -= 0.5; lines = layoutParagraph(text, size, opts.maxW); }
@@ -155,7 +159,7 @@ function drawParagraph(ops: string[], text: string, opts: { size: number; maxW: 
   const firstTop = opts.centerTop - ((lines.length - 1) * leading) / 2;
   lines.forEach((line, i) => {
     const y = PAGE_H - (firstTop + i * leading);
-    const x = CENTER_X - line.width / 2;
+    const x = cx - line.width / 2;
     let run = ''; let font: string | null = null;
     const parts = [`BT ${num(x)} ${num(y)} Td`];
     const flush = () => { if (run) parts.push(`${pdfString(run)} Tj`); run = ''; };
@@ -168,14 +172,21 @@ function drawParagraph(ops: string[], text: string, opts: { size: number; maxW: 
     parts.push('ET');
     ops.push(parts.join(' '));
   });
+  const w = Math.max(0, ...lines.map(l => l.width));
+  return { x: cx - w / 2, y: firstTop - size * 0.8, w, h: (lines.length - 1) * leading + size * 1.1 };
 }
 
-function drawCentered(ops: string[], str: string, font: string, size: number, cx: number, top: number, maxW: number) {
+function drawCentered(ops: string[], str: string, font: string, size: number, cx: number, top: number, maxW: number): Box {
   let s = size;
   while (maxW && s > 5 && textWidth(str, font, s) > maxW) s -= 0.25;
   const w = textWidth(str, font, s);
   ops.push(`BT /${FONTS[font][0]} ${num(s)} Tf ${num(cx - w / 2)} ${num(PAGE_H - top)} Td ${pdfString(str)} Tj ET`);
+  return { x: cx - w / 2, y: top - s * 0.8, w, h: s * 1.1 };
 }
+
+// Deslocamento (pontos; x para a direita, y para baixo) ajustado na pré-visualização do painel (template.positions)
+const clampOff = (v: unknown, lim: number) => Math.max(-lim, Math.min(lim, Number(v) || 0));
+const offsetOf = (p?: { x?: number; y?: number } | null) => ({ x: clampOff(p && p.x, PAGE_W), y: clampOff(p && p.y, PAGE_H) });
 
 // ---------- imagens ----------
 export function jpegInfo(b: Uint8Array) {
@@ -323,9 +334,11 @@ function writePdf(objects: PdfObject[]) {
 }
 
 /** Gera o PDF do certificado. background = bytes do JPEG do fundo (assets/certificado/fundo.js). */
-export async function generateCertificatePdf(data: CertificateData, background: Uint8Array) {
+export async function generateCertificatePdf(data: CertificateData, background: Uint8Array, opts: { boxes?: (Box & { key: string })[] } = {}) {
   const tpl: Template = Object.assign({}, DEFAULT_TEMPLATE, (data && data.template) || {});
   const vars = variables(data, tpl);
+  const positions: Positions = tpl.positions || {};
+  const box = (key: string, b: Box) => { if (opts.boxes) opts.boxes.push(Object.assign({ key }, b)); };
   const ops: string[] = [];
   const objects: PdfObject[] = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -342,48 +355,62 @@ export async function generateCertificatePdf(data: CertificateData, background: 
   ops.push(`q ${PAGE_W} 0 0 ${PAGE_H} 0 0 cm /Bg Do Q`);
 
   ops.push('0 0 0 rg');
-  drawParagraph(ops, fill(tpl.body, vars), { size: 12, maxW: 565, maxLines: 5, centerTop: 261 });
+  const pBody = offsetOf(positions.body);
+  box('body', drawParagraph(ops, fill(tpl.body, vars), { size: 12, maxW: 565, maxLines: 5, centerTop: 261 + pBody.y, cx: CENTER_X + pBody.x }));
 
-  drawCentered(ops, `${String(tpl.city || '').trim()}${tpl.city ? ', ' : ''}${issueDate(data)}.`, 'TR', 12, CENTER_X, 353, 540);
+  const pCity = offsetOf(positions.city);
+  box('city', drawCentered(ops, `${String(tpl.city || '').trim()}${tpl.city ? ', ' : ''}${issueDate(data)}.`, 'TR', 12, CENTER_X + pCity.x, 353 + pCity.y, 540));
 
   const signers = (Array.isArray(tpl.signers) ? tpl.signers : []).filter(s => s && (s.name || s.image)).slice(0, 3);
   const layout = SIGNER_LAYOUT[signers.length] || [];
   for (let i = 0; i < signers.length; i++) {
     const s = signers[i]; const pos = layout[i];
-    const lineY = PAGE_H - LINE_TOP;
-    ops.push(`0.2 0.2 0.2 RG 0.6 w ${num(pos.cx - pos.w / 2)} ${num(lineY)} m ${num(pos.cx + pos.w / 2)} ${num(lineY)} l S`);
+    const pS = offsetOf(s.position);
+    const cx = pos.cx + pS.x;
+    const lineTop = LINE_TOP + pS.y;
+    const lineY = PAGE_H - lineTop;
+    ops.push(`0.2 0.2 0.2 RG 0.6 w ${num(cx - pos.w / 2)} ${num(lineY)} m ${num(cx + pos.w / 2)} ${num(lineY)} l S`);
     if (s.image) {
       try {
         const img = await signatureImage(s.image);
         const scale = Math.max(0.3, Math.min(2.5, Number(s.scale) || 1));
         const k = Math.min(190 / img.w, 80 / img.h) * scale;
         const w = img.w * k; const h = img.h * k;
-        const bottomTop = LINE_TOP + 3 + (Number(s.offsetY) || 0);
+        const bottomTop = lineTop + 3 + clampOff(s.offsetY, 200);
+        const left = cx - w / 2 + clampOff(s.offsetX, 300);
         objects.push({ dict: `/Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceGray /BitsPerComponent 8${img.alpha.filter}`, stream: img.alpha.data });
         const smask = objects.length;
         objects.push({ dict: `/Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask ${smask} 0 R${img.rgb.filter}`, stream: img.rgb.data });
         xobjects.push(`/S${i} ${objects.length} 0 R`);
-        ops.push(`q ${num(w)} 0 0 ${num(h)} ${num(pos.cx - w / 2)} ${num(PAGE_H - bottomTop)} cm /S${i} Do Q`);
+        ops.push(`q ${num(w)} 0 0 ${num(h)} ${num(left)} ${num(PAGE_H - bottomTop)} cm /S${i} Do Q`);
+        box(`sig${i}`, { x: left, y: bottomTop - h, w, h });
       } catch (_e) { /* assinatura ilegível: o certificado sai sem a imagem */ }
     }
     ops.push('0.13 0.13 0.13 rg');
-    drawCentered(ops, String(s.name || ''), 'H', 9.6, pos.cx, 459.5, pos.w + 40);
-    (Array.isArray(s.lines) ? s.lines : String(s.lines || '').split('\n')).filter(Boolean).slice(0, 4)
-      .forEach((line, j) => drawCentered(ops, line, 'H', 7.6, pos.cx, 473 + j * 11.5, pos.w + 50));
+    drawCentered(ops, String(s.name || ''), 'H', 9.6, cx, 459.5 + pS.y, pos.w + 40);
+    const sLines = (Array.isArray(s.lines) ? s.lines : String(s.lines || '').split('\n')).filter(Boolean).slice(0, 4);
+    sLines.forEach((line, j) => drawCentered(ops, line, 'H', 7.6, cx, 473 + pS.y + j * 11.5, pos.w + 50));
+    box(`signer${i}`, { x: cx - pos.w / 2, y: lineTop - 3, w: pos.w, h: 476 + Math.max(0, sLines.length - 1) * 11.5 - LINE_TOP + 3 });
   }
 
   const url = validationUrl(data);
-  drawQr(ops, url, 15, PAGE_H - 577, 75);
+  const pQr = offsetOf(positions.qr);
+  drawQr(ops, url, 15 + pQr.x, PAGE_H - 577 - pQr.y, 75);
+  box('qr', { x: 15 + pQr.x, y: 502 + pQr.y, w: 75, h: 75 });
   ops.push('0 0 0 rg');
+  const pUrl = offsetOf(positions.url);
+  const ux = 224 + pUrl.x;
   const prefix = 'A autenticidade deste documento pode ser verificada por meio da URL: ';
   const maxW = PAGE_W - 224 - 12;
   let fs = 9;
   while (fs > 7 && textWidth(prefix + url, 'TR', fs) > maxW) fs -= 0.25;
   if (textWidth(prefix + url, 'TR', fs) <= maxW) {
-    ops.push(`BT /F1 ${num(fs)} Tf 224 ${num(PAGE_H - 578)} Td ${pdfString(prefix + url)} Tj ET`);
+    ops.push(`BT /F1 ${num(fs)} Tf ${num(ux)} ${num(PAGE_H - 578 - pUrl.y)} Td ${pdfString(prefix + url)} Tj ET`);
+    box('url', { x: ux, y: 578 + pUrl.y - fs * 0.8, w: textWidth(prefix + url, 'TR', fs), h: fs * 1.1 });
   } else {
-    ops.push(`BT /F1 8 Tf 224 ${num(PAGE_H - 570)} Td ${pdfString(prefix.trim())} Tj ET`);
-    ops.push(`BT /F1 8 Tf 224 ${num(PAGE_H - 580)} Td ${pdfString(url)} Tj ET`);
+    ops.push(`BT /F1 8 Tf ${num(ux)} ${num(PAGE_H - 570 - pUrl.y)} Td ${pdfString(prefix.trim())} Tj ET`);
+    ops.push(`BT /F1 8 Tf ${num(ux)} ${num(PAGE_H - 580 - pUrl.y)} Td ${pdfString(url)} Tj ET`);
+    box('url', { x: ux, y: 570 + pUrl.y - 6.4, w: Math.max(textWidth(prefix.trim(), 'TR', 8), textWidth(url, 'TR', 8)), h: 18.8 });
   }
 
   const content = ops.join('\n');

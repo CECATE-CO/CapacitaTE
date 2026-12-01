@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Administração › Usuários (convidar ou criar com senha, admin, ativo; renomear e excluir só pelo Administrador Chefe)
- * Versão: v.4.5.7
+ * Versão: v.4.5.8
  */
 
 (function () {

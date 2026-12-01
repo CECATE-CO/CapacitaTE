@@ -4,7 +4,7 @@
  * 0007). As imagens das assinaturas são tratadas no navegador (fundo transparente, recorte) e guardadas no modelo.
  * Um modelo novo vale só para os certificados emitidos daqui em diante: os já emitidos mantêm a versão com que foram
  * gerados (a assinatura já feita não muda). O modelo inicial já vem com as assinaturas de Daniela e Willer.
- * Versão: v.4.5.7
+ * Versão: v.4.5.8
  */
 
 (function () {
@@ -27,8 +27,11 @@
     const current = rows && rows[0];
     const base0 = current && current.config ? P.DEFAULT_TEMPLATE : await P.defaultTemplate();
     const tpl = JSON.parse(JSON.stringify(Object.assign({}, base0, (current && current.config) || {})));
-    tpl.signers = (Array.isArray(tpl.signers) ? tpl.signers : []).map(s => Object.assign({ name: '', lines: [], image: '', scale: 1, offsetY: 0 }, s));
+    tpl.signers = (Array.isArray(tpl.signers) ? tpl.signers : []).map(s => Object.assign({ name: '', lines: [], image: '', scale: 1, offsetX: 0, offsetY: 0, position: null }, s));
+    tpl.positions = Object.assign({}, tpl.positions || {});
     body.textContent = '';
+    const signerInputs = new Map(); // assinatura → campos de tamanho e ajuste (atualizados ao arrastar na pré-visualização)
+    let scheduleRender = () => {};
 
     // ---------- texto ----------
     const bodyInput = el('textarea', { class: 'form-control', rows: '5', id: 'cert-body', 'aria-label': 'Texto do certificado' });
@@ -55,12 +58,14 @@
     const addBtn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Adicionar assinatura' });
     const drawSigners = () => {
       signersBox.textContent = '';
+      signerInputs.clear();
       tpl.signers.forEach((s, i) => signersBox.appendChild(signerCard(s, i)));
       addBtn.disabled = tpl.signers.length >= MAX_SIGNERS;
+      scheduleRender();
     };
     addBtn.addEventListener('click', () => {
       if (tpl.signers.length >= MAX_SIGNERS) return;
-      tpl.signers.push({ name: '', lines: [], image: '', scale: 1, offsetY: 0 });
+      tpl.signers.push({ name: '', lines: [], image: '', scale: 1, offsetX: 0, offsetY: 0, position: null });
       drawSigners();
     });
 
@@ -84,8 +89,11 @@
       });
       const scale = el('input', { class: 'form-control', type: 'number', min: '30', max: '250', step: '5', id: `cert-s${i}-scale`, value: String(Math.round((Number(s.scale) || 1) * 100)) });
       scale.addEventListener('input', () => { s.scale = Math.max(0.3, Math.min(2.5, (Number(scale.value) || 100) / 100)); });
-      const offset = el('input', { class: 'form-control', type: 'number', min: '-60', max: '60', step: '1', id: `cert-s${i}-offset`, value: String(Number(s.offsetY) || 0) });
-      offset.addEventListener('input', () => { s.offsetY = Math.max(-60, Math.min(60, Number(offset.value) || 0)); });
+      const offset = el('input', { class: 'form-control', type: 'number', min: '-200', max: '200', step: '0.5', id: `cert-s${i}-offset`, value: String(Number(s.offsetY) || 0) });
+      offset.addEventListener('input', () => { s.offsetY = Math.max(-200, Math.min(200, Number(offset.value) || 0)); });
+      const offsetX = el('input', { class: 'form-control', type: 'number', min: '-300', max: '300', step: '0.5', id: `cert-s${i}-offsetx`, value: String(Number(s.offsetX) || 0) });
+      offsetX.addEventListener('input', () => { s.offsetX = Math.max(-300, Math.min(300, Number(offsetX.value) || 0)); });
+      signerInputs.set(s, { offset, offsetX });
       return el('div', { class: 'glass-card cert-signer' }, [
         el('div', { class: 'forms-toolbar', style: 'margin-bottom:0.6rem;' }, [
           el('strong', { text: `Assinatura ${i + 1}` }),
@@ -99,10 +107,12 @@
           el('label', { class: 'btn btn-secondary btn-sm', for: `cert-s${i}-file`, text: s.image ? 'Trocar imagem' : 'Enviar imagem' }), file,
           s.image ? el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Remover imagem', onclick: () => { s.image = ''; drawSigners(); } }) : null
         ]),
-        el('div', { style: 'display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;' }, [
+        el('div', { style: 'display:grid; grid-template-columns:repeat(3, 1fr); gap:0.6rem;' }, [
           el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', for: `cert-s${i}-scale`, text: 'Tamanho (%)' }), scale]),
-          el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', for: `cert-s${i}-offset`, text: 'Subir (−) / descer (+), em pontos' }), offset])
-        ])
+          el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', for: `cert-s${i}-offsetx`, text: 'Esquerda (−) / direita (+)' }), offsetX]),
+          el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', for: `cert-s${i}-offset`, text: 'Subir (−) / descer (+)' }), offset])
+        ]),
+        el('p', { class: 'admin-muted', style: 'margin:0.4rem 0 0; font-size:0.8rem;', text: 'Posição da imagem em relação à linha, em pontos. Também dá para arrastar na pré-visualização.' })
       ]);
     }
 
@@ -114,13 +124,21 @@
     drawSigners();
 
     // ---------- salvar e pré-visualizar ----------
-    const collect = () => ({
-      body: bodyInput.value.trim(),
-      city: cityInput.value.trim(),
-      defaultWorkload: workloadInput.value.trim(),
-      signers: tpl.signers.map(s => ({ name: String(s.name || '').trim(), lines: (s.lines || []).filter(Boolean), image: s.image || '', scale: Number(s.scale) || 1, offsetY: Number(s.offsetY) || 0 }))
-        .filter(s => s.name || s.image)
-    });
+    const point = (p) => (p && (Number(p.x) || Number(p.y)) ? { x: Number(p.x) || 0, y: Number(p.y) || 0 } : null);
+    const collect = () => {
+      const positions = {};
+      ['body', 'city', 'qr', 'url'].forEach(k => { const p = point(tpl.positions[k]); if (p) positions[k] = p; });
+      return {
+        body: bodyInput.value.trim(),
+        city: cityInput.value.trim(),
+        defaultWorkload: workloadInput.value.trim(),
+        signers: tpl.signers.map(s => ({ name: String(s.name || '').trim(), lines: (s.lines || []).filter(Boolean), image: s.image || '', scale: Number(s.scale) || 1, offsetX: Number(s.offsetX) || 0, offsetY: Number(s.offsetY) || 0, position: point(s.position) }))
+          .filter(s => s.name || s.image),
+        positions
+      };
+    };
+    // Assinaturas que aparecem no certificado, na ordem do PDF (as sem nome e sem imagem ficam de fora)
+    const visibleSigners = () => tpl.signers.filter(s => String(s.name || '').trim() || s.image);
     const previewBtn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Visualizar PDF de exemplo' });
     previewBtn.addEventListener('click', async () => {
       const win = window.open('', '_blank');
@@ -150,6 +168,181 @@
       } catch (err) { toast(migrationMsg(err), 'error'); saveBtn.disabled = false; }
     });
 
+    // ---------- pré-visualização com arrastar ----------
+    // O PDF de exemplo é gerado de verdade (o mesmo do certificado) e desenhado num canvas pelo pdf.js; por cima, uma
+    // alça por elemento (caixas devolvidas por certificatePdf.generate). Arrastar (ou usar as setas do teclado) muda o
+    // deslocamento em pontos: template.positions (texto, cidade e data, QR Code, endereço), signers[i].position (bloco
+    // da assinatura) e signers[i].offsetX/offsetY (só a imagem da assinatura).
+    const PAGE_W = 842; const PAGE_H = 595;
+    const stage = el('div', { class: 'cert-stage' });
+    const canvas = el('canvas', { class: 'cert-stage-canvas', 'aria-hidden': 'true' });
+    const overlay = el('div', { class: 'cert-stage-overlay' });
+    const stageMsg = el('div', { class: 'cert-stage-msg', text: 'Gerando a pré-visualização…' });
+    stage.append(canvas, overlay, stageMsg);
+    const status = el('p', { class: 'admin-muted', style: 'margin:0.5rem 0 0; font-size:0.82rem; min-height:1.2em;', 'aria-live': 'polite' });
+    let boxes = [];
+
+    const labelOf = (key) => {
+      const m = /^(signer|sig)(\d)$/.exec(key);
+      if (m) return `${m[1] === 'sig' ? 'Imagem da assinatura' : 'Assinatura (bloco)'} ${Number(m[2]) + 1}`;
+      return { body: 'Texto do certificado', city: 'Cidade e data', qr: 'QR Code', url: 'Endereço de validação' }[key] || key;
+    };
+    // Lê e grava o deslocamento de cada elemento (y positivo = para baixo)
+    const accessor = (key) => {
+      const m = /^(signer|sig)(\d)$/.exec(key);
+      if (m) {
+        const s = visibleSigners()[Number(m[2])];
+        if (!s) return null;
+        if (m[1] === 'sig') {
+          return {
+            get: () => ({ x: Number(s.offsetX) || 0, y: Number(s.offsetY) || 0 }),
+            set: (p) => {
+              s.offsetX = Math.max(-300, Math.min(300, p.x)); s.offsetY = Math.max(-200, Math.min(200, p.y));
+              const inp = signerInputs.get(s);
+              if (inp) { inp.offsetX.value = String(s.offsetX); inp.offset.value = String(s.offsetY); }
+            }
+          };
+        }
+        return { get: () => Object.assign({ x: 0, y: 0 }, s.position || {}), set: (p) => { s.position = { x: p.x, y: p.y }; } };
+      }
+      return { get: () => Object.assign({ x: 0, y: 0 }, tpl.positions[key] || {}), set: (p) => { tpl.positions[key] = { x: p.x, y: p.y }; } };
+    };
+    const describe = (key) => {
+      const a = accessor(key);
+      if (!a) return '';
+      const p = a.get();
+      const h = p.x ? `${Math.abs(p.x)} pt para a ${p.x > 0 ? 'direita' : 'esquerda'}` : '';
+      const v = p.y ? `${Math.abs(p.y)} pt para ${p.y > 0 ? 'baixo' : 'cima'}` : '';
+      return `${labelOf(key)}: ${[h, v].filter(Boolean).join(' e ') || 'posição padrão'}.`;
+    };
+    const snap = (v) => Math.round(v * 2) / 2;
+
+    function placeHandles(focusKey) {
+      overlay.textContent = '';
+      boxes.forEach(b => {
+        const pad = 2;
+        const handle = el('button', {
+          type: 'button', class: `cert-handle${/^sig/.test(b.key) ? ' cert-handle-sig' : ''}`, 'data-key': b.key,
+          title: `${labelOf(b.key)} — arraste ou use as setas (Shift: 10 pt)`, 'aria-label': `${labelOf(b.key)}. Use as setas para mover; Shift move 10 pontos.`
+        });
+        Object.assign(handle.style, {
+          left: `${((b.x - pad) / PAGE_W) * 100}%`, top: `${((b.y - pad) / PAGE_H) * 100}%`,
+          width: `${((b.w + pad * 2) / PAGE_W) * 100}%`, height: `${((b.h + pad * 2) / PAGE_H) * 100}%`
+        });
+        handle.addEventListener('pointerdown', (e) => startDrag(e, b, handle));
+        handle.addEventListener('keydown', (e) => {
+          const step = e.shiftKey ? 10 : 1;
+          const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+          if (!d) return;
+          e.preventDefault();
+          const a = accessor(b.key); if (!a) return;
+          const p = a.get();
+          a.set({ x: snap(p.x + d[0]), y: snap(p.y + d[1]) });
+          status.textContent = describe(b.key);
+          scheduleRender(0, b.key);
+        });
+        handle.addEventListener('focus', () => { status.textContent = describe(b.key); });
+        overlay.appendChild(handle);
+      });
+      if (focusKey) { const h = overlay.querySelector(`[data-key="${focusKey}"]`); if (h) h.focus({ preventScroll: true }); }
+    }
+
+    function startDrag(e, b, handle) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const a = accessor(b.key); if (!a) return;
+      const start = a.get();
+      const rect = stage.getBoundingClientRect();
+      const ptPerPx = PAGE_W / rect.width;
+      const x0 = e.clientX; const y0 = e.clientY;
+      // "Fantasma": recorte do canvas que acompanha o ponteiro; o lugar antigo fica esmaecido até redesenhar
+      const k = canvas.width / PAGE_W;
+      const ghost = document.createElement('canvas');
+      ghost.width = Math.max(1, Math.round(b.w * k)); ghost.height = Math.max(1, Math.round(b.h * k));
+      try { ghost.getContext('2d').drawImage(canvas, b.x * k, b.y * k, b.w * k, b.h * k, 0, 0, ghost.width, ghost.height); } catch (err) { /* canvas vazio */ }
+      ghost.className = 'cert-ghost';
+      Object.assign(ghost.style, { left: `${(b.x / PAGE_W) * 100}%`, top: `${(b.y / PAGE_H) * 100}%`, width: `${(b.w / PAGE_W) * 100}%`, height: `${(b.h / PAGE_H) * 100}%` });
+      const veil = el('div', { class: 'cert-veil' });
+      Object.assign(veil.style, { left: ghost.style.left, top: ghost.style.top, width: ghost.style.width, height: ghost.style.height });
+      overlay.append(veil, ghost);
+      handle.classList.add('is-dragging');
+      handle.setPointerCapture(e.pointerId);
+      let dx = 0; let dy = 0;
+      const move = (ev) => {
+        dx = snap((ev.clientX - x0) * ptPerPx); dy = snap((ev.clientY - y0) * ptPerPx);
+        const t = `translate(${dx / ptPerPx}px, ${dy / ptPerPx}px)`;
+        ghost.style.transform = t; handle.style.transform = t;
+        const p = { x: snap(start.x + dx), y: snap(start.y + dy) };
+        status.textContent = describe(b.key).replace(/:.*$/, `: ${p.x} pt na horizontal, ${p.y} pt na vertical…`);
+      };
+      const end = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        if (dx || dy) {
+          a.set({ x: snap(start.x + dx), y: snap(start.y + dy) });
+          status.textContent = describe(b.key);
+          scheduleRender(0, b.key);
+        } else {
+          ghost.remove(); veil.remove(); handle.classList.remove('is-dragging'); handle.focus({ preventScroll: true });
+        }
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    }
+
+    // Gera o PDF e desenha (um de cada vez; pedidos durante o desenho viram um só no fim)
+    let rendering = false; let again = null; let timer = null;
+    async function render(focusKey) {
+      if (rendering) { again = focusKey || again || ''; return; }
+      if (!window.pdfjsLib) { stageMsg.textContent = 'Pré-visualização indisponível neste navegador: use "Visualizar PDF de exemplo".'; return; }
+      rendering = true;
+      try {
+        const found = [];
+        const blob = await P.generate(P.sample(collect()), { boxes: found });
+        const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+        try {
+          const page = await doc.getPage(1);
+          const cssW = stage.clientWidth || 800;
+          const scale = Math.min(3, (cssW / PAGE_W) * (window.devicePixelRatio || 1));
+          const vp = page.getViewport({ scale });
+          const off = document.createElement('canvas');
+          off.width = Math.round(vp.width); off.height = Math.round(vp.height);
+          await page.render({ canvasContext: off.getContext('2d'), viewport: vp }).promise;
+          canvas.width = off.width; canvas.height = off.height;
+          canvas.getContext('2d').drawImage(off, 0, 0);
+        } finally { doc.destroy(); }
+        boxes = found;
+        stageMsg.hidden = true;
+        placeHandles(focusKey);
+      } catch (err) {
+        stageMsg.hidden = false;
+        stageMsg.textContent = `Não foi possível gerar a pré-visualização: ${err.message || err}`;
+      } finally {
+        rendering = false;
+        if (again !== null) { const k = again; again = null; render(k || undefined); }
+      }
+    }
+    scheduleRender = (delay = 350, focusKey) => { clearTimeout(timer); timer = setTimeout(() => render(focusKey), delay); };
+    [textCard, signersCard].forEach(card => card.addEventListener('input', () => scheduleRender()));
+    if (window.ResizeObserver) {
+      let lastW = 0;
+      new ResizeObserver(() => { const w = stage.clientWidth; if (w && Math.abs(w - lastW) > 40) { lastW = w; scheduleRender(250); } }).observe(stage);
+    }
+
+    const resetBtn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Voltar às posições padrão', onclick: () => {
+      tpl.positions = {};
+      tpl.signers.forEach(s => { s.position = null; s.offsetX = 0; s.offsetY = 0; });
+      drawSigners();
+      status.textContent = 'Posições padrão restauradas. Salve o modelo para valer.';
+    } });
+    const previewCard = el('div', { class: 'glass-card', style: 'margin-bottom:1rem;' }, [
+      el('div', { class: 'forms-toolbar', style: 'margin-bottom:0.3rem;' }, [el('h3', { style: 'margin:0; font-size:1rem;', text: 'Pré-visualização' }), resetBtn]),
+      el('p', { class: 'admin-muted', style: 'margin:0 0 0.8rem;', text: 'Certificado de exemplo com o modelo abaixo. Arraste o texto, a cidade e data, as assinaturas (o bloco inteiro ou só a imagem), o QR Code e o endereço de validação. Clique num elemento e use as setas para o ajuste fino (Shift move 10 pontos). As mudanças valem depois de "Salvar modelo".' }),
+      stage, status
+    ]);
+
     const base = CapacitaTE.config.getPublicBaseUrl();
     const publicPage = `${base}/publico/certificado.html`;
     const actionsCard = el('div', { class: 'glass-card' }, [
@@ -167,7 +360,8 @@
         el('p', { class: 'admin-muted', style: 'margin:0.3rem 0 0;', text: 'A migração 0007 (certificados) ainda não foi aplicada no Supabase. Você já pode editar o texto, trocar as assinaturas e clicar em "Visualizar PDF de exemplo"; para salvar o modelo, rode supabase/migrations/0007_certificados.sql no SQL Editor.' })
       ]));
     }
-    body.append(textCard, signersCard, actionsCard);
+    body.append(previewCard, textCard, signersCard, actionsCard);
+    scheduleRender(0);
     if (!noMigration) body.append(await allCertificatesCard());
   };
 

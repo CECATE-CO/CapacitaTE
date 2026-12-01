@@ -5,7 +5,14 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 01/12/2026 · versão **v.4.5.7** · `develop` e `main` iguais.
+Última atualização: 01/12/2026 · versão **v.4.5.8** · `develop` e `main` iguais.
+
+**v.4.5.8 (01/12/2026) — pré-visualização do certificado com arrastar (pedido do usuário):**
+- Administração › Certificados abre com **"Pré-visualização"**: o PDF de exemplo real (mesmo gerador do certificado) desenhado pelo pdf.js num canvas, com uma alça por elemento. Arrastar (ou setas; Shift = 10 pt) move: texto, cidade e data, QR Code, endereço de validação, bloco de cada assinatura e só a imagem da assinatura. Redesenha a cada mudança do texto/assinaturas. "Voltar às posições padrão" zera tudo. Vale depois de "Salvar modelo" (nova versão do modelo; certificados já emitidos não mudam).
+- Modelo (`certificate_templates.config`): `positions: { body, city, qr, url }` e, em cada assinatura, `position` (bloco) e `offsetX` (imagem; `offsetY` já existia, agora ±200). Deslocamentos em pontos, y para baixo, limitados à página. Sem eles, o PDF sai idêntico ao da v.4.5.7 (conferido byte a byte).
+- `certificatePdf.generate(data, { boxes })` (navegador) e `generateCertificatePdf(data, fundo, { boxes })` (servidor) aplicam as posições e devolvem as caixas dos elementos; os dois continuam iguais (teste 29/29, inclusive com posições e caixas).
+- Validações: `testes-certificado-servidor.mjs` 29/29; testes 34/34 e 16/16; painel testado no Edge headless com Supabase simulado (arrastar 5 elementos, teclado, campos da assinatura atualizados, "Salvar" grava as posições, restaurar); Edge Functions empacotadas com esbuild.
+- **Servidor:** para os certificados gerados pelo servidor seguirem as posições, rodar de novo `atualizar-servidor.sh` (copia o `_shared/certificatePdf.ts` novo). Sem isso, o servidor ignora as posições e usa o layout padrão.
 
 **v.4.5.7 (01/12/2026) — PDF do certificado gerado, guardado e anexado pelo servidor, sem ninguém clicar (pedido do usuário: "a emissão tem que ser automática"):**
 - A emissão já era automática (gatilhos da 0007 na presença e na avaliação). O que dependia do painel era o PDF: agora as Edge Functions geram o arquivo com o mesmo modelo, guardam no bucket `certificados` e registram `pdf_path/pdf_at`.

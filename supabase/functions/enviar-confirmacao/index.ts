@@ -1,6 +1,6 @@
 // CapacitaTE - Edge Function enviar-confirmacao
 // Envia o e-mail de confirmação depois de uma inscrição, presença ou avaliação, e o código de acesso aos certificados.
-// Versão: v.4.5.7
+// Versão: v.4.5.8
 // É chamada pelos gatilhos do banco (migração 0004e, via pg_net) depois de cada INSERT em registrations,
 // attendance e evaluations, e (migração 0008) em certificate_requests, com { table, record: { id } }.
 // Publique com "Verify JWT" desligado.
