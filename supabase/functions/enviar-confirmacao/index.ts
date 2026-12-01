@@ -1,6 +1,6 @@
 // CapacitaTE - Edge Function enviar-confirmacao
 // Envia o e-mail de confirmação depois de uma inscrição, presença ou avaliação, e o código de acesso aos certificados.
-// Versão: v.4.6.0
+// Versão: v.4.6.1
 // É chamada pelos gatilhos do banco (migração 0004e, via pg_net) depois de cada INSERT em registrations,
 // attendance e evaluations, e (migração 0008) em certificate_requests, com { table, record: { id } }.
 // Publique com "Verify JWT" desligado.
@@ -69,8 +69,10 @@ Deno.serve(async (req) => {
 
   const [{ data: form }, { data: training }] = await Promise.all([
     db.from('forms').select('config, module_key').eq('id', row.form_id).single(),
-    db.from('trainings').select('number, polo, uf, data').eq('id', row.training_id).single()
+    db.from('trainings').select('*').eq('id', row.training_id).single()
   ]);
+  // Eventos (migração 0009): nenhum e-mail automático; o envio em lote será acionado manualmente pelo painel
+  if (training && training.kind === 'evento') return json({ ok: true, skipped: 'evento: sem e-mail automático' });
   const cfg = (form && form.config) || {};
   if (cfg.sendEmail === false) return json({ ok: true, skipped: 'envio desligado no formulário' });
 

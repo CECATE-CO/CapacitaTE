@@ -1,5 +1,5 @@
 // CapacitaTE - Edge Function certificados (migração 0008): PDF guardado no Storage e envio por e-mail pela equipe.
-// Versão: v.4.6.0
+// Versão: v.4.6.1
 //
 // O PDF fica no bucket privado "certificados" (<capacitação>/<código>.pdf). Desde a v.4.5.7 o próprio servidor gera e
 // guarda o arquivo (../_shared/certificateFile.ts) assim que o certificado é liberado; o painel ainda pode regerar

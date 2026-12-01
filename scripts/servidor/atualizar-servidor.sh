@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # CapacitaTE - atualiza um Supabase próprio JÁ INSTALADO, sem apagar dados (v.4.5.8)
 #   - copia as Edge Functions (_shared, enviar-confirmacao, enviar-certificados, admin-invite-user, certificados)
-#   - aplica as migrações 0006, 0007 (certificados) e 0008 (código por e-mail, PDF no Storage); todas idempotentes
+#   - aplica as migrações 0006, 0007 (certificados), 0008 (código por e-mail, PDF no Storage) e 0009 (eventos);
+#     todas idempotentes
 #   - acerta os endereços em app_settings (funções pela rede interna do docker e site na Vercel)
 #   - recria os containers functions e auth para relerem a configuração
 # Uso, no servidor:
@@ -37,8 +38,8 @@ for f in enviar-confirmacao enviar-certificados admin-invite-user certificados; 
 done
 ls -l volumes/functions
 
-say "Aplicando as migrações 0006, 0007 e 0008"
-for m in 0006_limite_90s 0007_certificados 0008_certificados_codigo_storage; do
+say "Aplicando as migrações 0006, 0007, 0008 e 0009"
+for m in 0006_limite_90s 0007_certificados 0008_certificados_codigo_storage 0009_eventos; do
   echo "  $m"
   "${PSQL[@]}" < "$WORK/capacitate/supabase/migrations/$m.sql"
 done

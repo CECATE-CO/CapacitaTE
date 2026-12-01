@@ -29,3 +29,6 @@ js/env.local.js
 # Dados de entrada e relatórios gerados: contêm dados pessoais (CPF, e-mail, telefone). Não versionar.
 /input/
 /output/
+
+# Planilhas com dados sensíveis trazidas pelo usuário para uso local do agente. Nunca versionar nem publicar.
+/dados-sensiveis/

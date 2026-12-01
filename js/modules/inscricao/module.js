@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Inscrição (formulário, painel de vagas por município e inscrições)
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 (function () {
@@ -36,7 +36,8 @@
       const regs = data || [];
       const valid = regs.filter(r => r.status === 'valida');
 
-      // Painel de vagas (igual à aba "Inscritos" da planilha do Google Forms)
+      // Painel de vagas (igual à aba "Inscritos" da planilha do Google Forms). Eventos não têm cidades convidadas nem vagas.
+      const event = training.kind === 'evento';
       const muns = ((form.config && form.config.municipalities) || []).map(m => m.name);
       const extra = [...new Set(valid.map(r => r.municipality).filter(m => m && !muns.includes(m)))];
       const count = (m, cat) => valid.filter(r => r.municipality === m && (!cat || r.category === cat)).length;
@@ -61,7 +62,7 @@
         el('td', { class: 'perm-col', text: String(valid.filter(r => r.category === 'Gestão municipal').length) })
       ]));
       const semInscritos = muns.filter(m => count(m) === 0).length;
-      body.append(el('div', { class: 'glass-card forms-section' }, [
+      if (!event) body.append(el('div', { class: 'glass-card forms-section' }, [
         el('h3', { class: 'forms-section-title', text: `Painel de vagas · ${valid.length} inscrições válidas` }),
         semInscritos ? el('p', { class: 'admin-muted', text: `${semInscritos} município(s) ainda sem inscritos (destacados).` }) : null,
         canEdit ? c.addMunicipalityBox(form) : null,

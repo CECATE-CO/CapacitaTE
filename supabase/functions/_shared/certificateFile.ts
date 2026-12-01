@@ -1,5 +1,5 @@
 // CapacitaTE - PDF do certificado guardado no Storage, gerado automaticamente pelo servidor
-// Versão: v.4.6.0
+// Versão: v.4.6.1
 //
 // ensureCertificatePdf(db, certificado): devolve o PDF guardado no bucket privado "certificados"
 // (<capacitação>/<código>.pdf); se ainda não houver arquivo, gera com o modelo do certificado (certificatePdf.ts),
@@ -26,6 +26,9 @@ export async function siteUrl(db: Db) {
 }
 
 export async function certificateReleased(db: Db, c: CertRow) {
+  // Evento (migração 0009): liberado na confirmação da presença
+  const { data: t } = await db.from('trainings').select('*').eq('id', c.training_id).maybeSingle();
+  if (t && t.kind === 'evento') return true;
   const { count } = await db.from('evaluations').select('id', { count: 'exact', head: true }).eq('training_id', c.training_id).eq('cpf', c.cpf);
   return (count || 0) > 0;
 }
@@ -51,7 +54,7 @@ export type CertificateFile = { bytes: Uint8Array; path: string; filename: strin
 
 export async function ensureCertificatePdf(db: Db, c: CertRow, opts: { site?: string } = {}): Promise<CertificateFile> {
   const [{ data: t }, { data: person }] = await Promise.all([
-    db.from('trainings').select('number, polo, uf, data').eq('id', c.training_id).maybeSingle(),
+    db.from('trainings').select('*').eq('id', c.training_id).maybeSingle(),
     db.from('people').select('full_name').eq('cpf', c.cpf).maybeSingle()
   ]);
   const fullName = String((person && person.full_name) || c.full_name || '').trim();
@@ -66,15 +69,18 @@ export async function ensureCertificatePdf(db: Db, c: CertRow, opts: { site?: st
   let tplQuery = db.from('certificate_templates').select('config');
   tplQuery = c.template_id ? tplQuery.eq('id', c.template_id) : tplQuery.order('id', { ascending: false }).limit(1);
   const { data: tplRows } = await tplQuery;
-  const template = ((tplRows && tplRows[0] && tplRows[0].config) || {}) as Template;
+  let template = ((tplRows && tplRows[0] && tplRows[0].config) || {}) as Template;
+  const td = (t && t.data) || {};
+  const isEvent = !!(t && t.kind === 'evento');
+  // Evento (migração 0009): o texto do certificado vem do evento; fundo, assinaturas e posições continuam do modelo
+  if (isEvent && String(td.certificateBody || '').trim()) template = { ...template, body: String(td.certificateBody) };
 
   const site = opts.site || await siteUrl(db);
-  const td = (t && t.data) || {};
   const bytes = await generateCertificatePdf({
     code: c.code,
     full_name: fullName,
     issued_at: c.created_at,
-    training: { number: t && t.number, polo: t && t.polo, uf: t && t.uf, startDate: td.startDate, endDate: td.endDate, datesFormatted: td.datesFormatted, workload: td.workload },
+    training: { number: t && t.number, polo: t && t.polo, uf: t && t.uf, startDate: td.startDate, endDate: td.endDate, datesFormatted: td.datesFormatted, workload: td.workload, kind: t && t.kind, title: td.title },
     template,
     base_url: site
   }, await background(site));

@@ -2,7 +2,7 @@
  * CapacitaTE - Base das telas internas dos formulários (Inscrição, Presença e Avaliação)
  * Escolha da capacitação, criação e configuração do formulário, abrir/encerrar/agendar, link público e QR Code,
  * troca de link e listas de respostas. Cada módulo registra-se com CapacitaTE.formModules.register(...).
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 (function () {
@@ -66,11 +66,20 @@
   // ---------- capacitações ----------
   async function loadTraining(trainingId) {
     const full = window.db && typeof window.db.getTrainingFull === 'function' ? await window.db.getTrainingFull(trainingId) : null;
-    return full;
+    if (full) return full;
+    // Eventos (migração 0009) não ficam no navegador: vêm direto da nuvem
+    try {
+      const { data } = await client().from('trainings').select('*').eq('id', trainingId).maybeSingle();
+      if (data && data.kind === 'evento') return Object.assign({}, data.data || {}, { id: data.id, kind: 'evento', number: null, polo: '', uf: '' });
+    } catch (e) { /* sem nuvem: segue como não encontrado */ }
+    return null;
   }
+
+  const isEvent = (t) => !!(t && t.kind === 'evento');
 
   function trainingTitle(t) {
     if (!t) return 'Capacitação';
+    if (isEvent(t)) return t.title || 'Evento';
     return [t.number ? `${t.number}ª CTE` : null, t.polo ? `${t.polo}${t.uf ? ` (${t.uf})` : ''}` : null].filter(Boolean).join(' – ') || 'Capacitação';
   }
 
@@ -555,17 +564,31 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
         : el('input', Object.assign({ class: 'form-control', type: 'text', 'aria-label': label }, attrs));
       return el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', text: label }), inputs[key]]);
     };
+    // Eventos (nationalMunicipality): qualquer município do Brasil, escolhido por UF + município (base do IBGE)
+    const national = !!(form.config && form.config.nationalMunicipality);
+    const ibge = window.IBGE_DATA || [];
+    const ufSel = el('select', { class: 'form-control', 'aria-label': 'UF' }, [el('option', { value: '', text: 'UF...' }),
+      ...[...new Set(ibge.map(m => m.u))].sort().map(u => el('option', { value: u, text: u }))]);
+    const citySel = el('select', { class: 'form-control', 'aria-label': 'Município' }, [el('option', { value: '', text: 'Escolha a UF' })]);
+    ufSel.addEventListener('change', () => {
+      citySel.textContent = '';
+      citySel.append(el('option', { value: '', text: ufSel.value ? 'Município...' : 'Escolha a UF' }),
+        ...ibge.filter(m => m.u === ufSel.value).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR')).map(m => el('option', { value: String(m.c), text: m.n })));
+    });
     const msg = el('p', { class: 'admin-muted', style: 'margin:0.6rem 0 0;' });
     const save = el('button', { type: 'button', class: 'btn btn-primary btn-sm', text: 'Incluir resposta', onclick: async () => {
       const v = (k) => inputs[k].value.trim();
+      const city = national ? ibge.find(m => String(m.c) === citySel.value) : null;
+      if (national && !city) return toast('Escolha a UF e o município.', 'warning');
       if (!CapacitaTE.cpf.isValid(v('cpf'))) return toast('CPF inválido.', 'warning');
       if (v('full_name').split(/\s+/).filter(Boolean).length < 2) return toast('Informe o nome completo.', 'warning');
       save.disabled = true;
       const payload = {
         cpf: v('cpf').replace(/\D/g, ''), full_name: v('full_name'), email: v('email'), email_confirm: v('email'), phone: v('phone').replace(/\D/g, ''),
-        birth_date: v('birth_date'), municipality: v('municipality'), category: v('category'), role_gestao: v('role'), role_cacs: v('role'),
+        birth_date: v('birth_date'), municipality: city ? city.n : v('municipality'), category: v('category'), role_gestao: v('role'), role_cacs: v('role'),
         truth_confirmed: true, consent: true
       };
+      if (city) Object.assign(payload, { uf: city.u, ibge_code: String(city.c) });
       const { data, error } = await client().rpc('staff_submit', { p_form: form.id, p_payload: payload });
       save.disabled = false;
       if (error) { msg.textContent = errMsg(error); return toast(errMsg(error), 'error'); }
@@ -577,7 +600,10 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
       el('p', { class: 'admin-muted', text: 'Para quem não conseguiu responder pelo celular. A resposta entra marcada como "manual" e vale como as demais.' }),
       el('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.7rem;' }, [
         field('cpf', 'CPF'), field('full_name', 'Nome completo'), field('email', 'E-mail', { type: 'email' }), field('phone', 'Telefone com DDD'),
-        field('birth_date', 'Nascimento', { type: 'date' }), field('municipality', 'Município', { options: muns }),
+        field('birth_date', 'Nascimento', { type: 'date' }),
+        national ? el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', text: 'UF' }), ufSel])
+          : field('municipality', 'Município', { options: muns }),
+        national ? el('div', { class: 'form-group', style: 'margin:0;' }, [el('label', { class: 'form-label', text: 'Município' }), citySel]) : null,
         field('category', 'Categoria', { options: ['CACS-FUNDEB', 'Gestão municipal'] }), field('role', 'Cargo')
       ]),
       el('div', { class: 'admin-actions', style: 'margin-top:0.8rem;' }, save), msg
@@ -681,6 +707,7 @@ WhatsApp: ${c.whatsapp} · Site: ${c.site} · Instagram: ${c.instagram}`;
 
   CapacitaTE.formModules = {
     el, toast, client, errMsg, publicUrl, trainingMunicipalities, loadTraining, distanceFromSede, showBusy,
+    createForm, updateForm, loadForms, isEvent, table, searchBox, pickModal, fmtDateTime, maskCpf, fmtPhone,
     /**
      * Registra um módulo de formulário: def = { key, title, icon, order, render(body, ctx) }
      */

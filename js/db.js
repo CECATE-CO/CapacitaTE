@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Gerenciador de Banco de Dados Local (IndexedDB) & Sincronização em Nuvem (Supabase)
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 // A configuração da nuvem (SUPABASE_CONFIG, getSavedCloudConfig, loadSupabaseEnv) fica em js/core/config.js
@@ -256,7 +256,10 @@ class TrainingDB {
     }
     if (error) throw new Error(this.describeCloudError(error));
 
-    const cloudById = new Map((cloudTrainings || []).filter(r => r && r.id).map(r => [r.id, r]));
+    // Eventos (webinars etc., migração 0009) ficam na mesma tabela, mas não são capacitações: não entram na lista local,
+    // nos painéis nem nos relatórios. São geridos pela página Eventos, direto na nuvem.
+    const isEvent = (r) => r.kind === 'evento' || (r.data && r.data.kind === 'evento');
+    const cloudById = new Map((cloudTrainings || []).filter(r => r && r.id && !isEvent(r)).map(r => [r.id, r]));
     const timeOf = (v) => { const t = new Date(v || 0).getTime(); return isNaN(t) ? 0 : t; };
 
     // 1. Registros da nuvem: baixa os mais novos que a cópia local

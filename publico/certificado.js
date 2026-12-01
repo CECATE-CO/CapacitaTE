@@ -6,11 +6,11 @@
  * e, se ainda não houver arquivo guardado, gera o PDF aqui com o mesmo modelo.
  * Funções do servidor: public_certificate (0007), public_certificate_request_code, public_certificate_verify_code e
  * public_certificates_by_token (0008).
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 (function () {
-  const VERSION = 'v.4.6.0';
+  const VERSION = 'v.4.6.1';
   const NETWORK_ERROR = 'Não foi possível consultar. Verifique sua conexão e tente novamente.';
   const CONTACTS = 'Dúvidas: WhatsApp (62) 3209-6723 · Instagram @cecate.co · https://cecate.fct.ufg.br/';
   const cpfLib = CapacitaTE.cpf;
@@ -76,6 +76,7 @@
 
   function trainingLabel(t) {
     t = t || {};
+    if (t.kind === 'evento') return t.title || 'Evento'; // webinars, palestras e workshops (migração 0009)
     return [t.number ? `${t.number}ª Capacitação em Transporte Escolar` : 'Capacitação em Transporte Escolar', t.polo ? `${t.polo}${t.uf ? ` (${t.uf})` : ''}` : ''].filter(Boolean).join(' – ');
   }
   const trainingDates = (t) => (t && (t.datesFormatted || pdf.datePhrase(t).replace(/^(no dia|nos dias|de|em) /, ''))) || '';
@@ -138,7 +139,7 @@
       return render(card([
         ...title('Validação de certificado'),
         alertBox(data.reason || 'Este certificado ainda não está liberado.', 'info'),
-        el('div', { class: 'pub-receipt' }, el('dl', {}, [el('dt', { text: 'Participante' }), el('dd', { text: data.masked_name || '—' }), el('dt', { text: 'Capacitação' }), el('dd', { text: trainingLabel(t) })])),
+        el('div', { class: 'pub-receipt' }, el('dl', {}, [el('dt', { text: 'Participante' }), el('dd', { text: data.masked_name || '—' }), el('dt', { text: t.kind === 'evento' ? (t.eventType || 'Evento') : 'Capacitação' }), el('dd', { text: trainingLabel(t) })])),
         searchLink(), contactsLine()
       ]));
     }
@@ -149,7 +150,7 @@
       alertBox('Certificado válido, emitido pelo CECATE Centro-Oeste.', 'success'),
       el('div', { class: 'pub-receipt' }, el('dl', {}, [
         ['Participante', data.full_name],
-        ['Capacitação', trainingLabel(t)],
+        [t.kind === 'evento' ? (t.eventType || 'Evento') : 'Capacitação', trainingLabel(t)],
         ['Data', trainingDates(t)],
         ['Carga horária', pdf.workloadText(t.workload, data.template && data.template.defaultWorkload)],
         ['Código', data.code]

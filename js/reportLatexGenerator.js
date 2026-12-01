@@ -5,7 +5,7 @@
  * montados pelo próprio LaTeX (\addcontentsline + \@starttoc), então a paginação sai correta no PDF.
  * Com APP_ENV.REPORT_LATEX_URL configurado, envia o projeto ao compilador do servidor
  * (scripts/servidor/latex-relatorios) e baixa o PDF; sem ele, baixa o projeto .zip pronto para o Overleaf.
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 (function (root) {

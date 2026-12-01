@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Finalização da paginação dos relatórios no servidor
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 (function (root) {
   const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

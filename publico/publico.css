@@ -217,6 +217,13 @@ h1, h2, h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; l
 .pub-cert-item .pub-alert { margin: 0.3rem 0 0; }
 a.pub-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .pub-help a { color: var(--accent-gold-text); font-weight: 600; }
+/* Certificado na tela verde de presença confirmada (eventos, v.4.6.1): texto branco para manter o contraste */
+.pub-attendance-ok .pub-alert-success { background: rgba(255, 255, 255, 0.16); color: #ffffff; }
+.pub-attendance-ok .pub-help, .pub-attendance-ok .pub-help a { color: #ffffff; }
+.pub-attendance-ok .pub-help a { text-decoration: underline; }
+/* Título longo (ex.: nome do evento) não passa por baixo do botão de tema fixo no canto */
+@media (max-width: 960px) { .pub-card > .pub-title:first-child { padding-right: 7rem; } }
+@media (max-width: 420px) { .pub-card > .pub-title:first-child { padding-right: 0; margin-top: 2.2rem; } }
 
 /* Código de 6 números enviado ao e-mail (Meus certificados, v.4.5.6) */
 .pub-code-input { font-size: 1.8rem; font-weight: 800; letter-spacing: 0.6rem; text-align: center; font-variant-numeric: tabular-nums; }

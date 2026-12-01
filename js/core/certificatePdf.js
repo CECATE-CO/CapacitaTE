@@ -5,7 +5,7 @@
  * de emissão, URL de validação e QR Code. Os dados vêm da RPC public_certificate (migração 0007).
  * Usado pela página pública publico/certificado.html, pela Avaliação (lista de certificados) e pela
  * Administração › Certificados (pré-visualização do modelo).
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  * O mesmo layout é gerado no servidor por supabase/functions/_shared/certificatePdf.ts (Edge Functions, PDF automático
  * guardado no Storage): ao mudar o layout aqui, mude lá também (scripts/testes-certificado-servidor.mjs compara os dois).
  */
@@ -47,6 +47,7 @@ window.CapacitaTE = window.CapacitaTE || {};
     ['{municipio}', 'município sede e UF, ex.: "Pontes e Lacerda (MT)"'],
     ['{numero}', 'número da capacitação, ex.: "16ª"'],
     ['{carga_horaria}', 'carga horária, ex.: "8 horas"'],
+    ['{evento}', 'nome do evento (só nos certificados de eventos)'],
     ['**texto**', 'trecho em negrito']
   ];
 
@@ -119,7 +120,8 @@ window.CapacitaTE = window.CapacitaTE || {};
       data: datePhrase(t),
       municipio: t.polo ? `${t.polo}${t.uf ? ` (${t.uf})` : ''}` : '',
       numero: t.number ? `${t.number}ª` : '',
-      carga_horaria: workloadText(t.workload, tpl.defaultWorkload)
+      carga_horaria: workloadText(t.workload, tpl.defaultWorkload),
+      evento: String(t.title || '').trim() // eventos (migração 0009): nome do evento
     };
   }
   const fill = (text, vars) => String(text || '').replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? vars[k] : m));

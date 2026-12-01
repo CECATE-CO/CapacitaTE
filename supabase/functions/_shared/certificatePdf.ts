@@ -1,5 +1,5 @@
 // CapacitaTE - Certificado em PDF gerado no servidor (Edge Functions), sem biblioteca
-// Versão: v.4.6.0
+// Versão: v.4.6.1
 //
 // Porte de js/core/certificatePdf.js (navegador) com o MESMO layout: página A4 paisagem, fundo do modelo do CECATE-CO
 // (JPEG de assets/certificado/fundo.js), texto em Times (WinAnsi, com acentos), assinaturas (PNG com transparência),
@@ -27,7 +27,7 @@ export type Signer = { name?: string; image?: string; scale?: number; offsetX?: 
 type Offset = { x?: number; y?: number };
 export type Positions = { body?: Offset; city?: Offset; qr?: Offset; url?: Offset };
 export type Template = { body?: string; city?: string; defaultWorkload?: string; signers?: Signer[]; positions?: Positions };
-export type TrainingInfo = { number?: number | null; polo?: string | null; uf?: string | null; startDate?: string | null; endDate?: string | null; datesFormatted?: string | null; workload?: string | null };
+export type TrainingInfo = { number?: number | null; polo?: string | null; uf?: string | null; startDate?: string | null; endDate?: string | null; datesFormatted?: string | null; workload?: string | null; kind?: string | null; title?: string | null };
 export type CertificateData = { code: string; full_name: string; issued_at?: string; training: TrainingInfo; template?: Template; base_url: string };
 
 export const DEFAULT_TEMPLATE: Template = {
@@ -107,7 +107,8 @@ function variables(data: CertificateData, tpl: Template): Record<string, string>
     data: datePhrase(t),
     municipio: t.polo ? `${t.polo}${t.uf ? ` (${t.uf})` : ''}` : '',
     numero: t.number ? `${t.number}ª` : '',
-    carga_horaria: workloadText(t.workload, tpl.defaultWorkload)
+    carga_horaria: workloadText(t.workload, tpl.defaultWorkload),
+    evento: String(t.title || '').trim() // eventos (migração 0009): nome do evento
   };
 }
 const fill = (text: unknown, vars: Record<string, string>) => String(text || '').replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? vars[k] : m));

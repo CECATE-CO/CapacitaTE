@@ -1,11 +1,11 @@
 /**
  * CapacitaTE - Motor dos Formulários Públicos (inscrição, presença e avaliação; sem login)
  * Lê o esquema de js/core/formSchema.js (fonte: .agents/specs/formularios.md) e desenha as telas.
- * Versão: v.4.6.0
+ * Versão: v.4.6.1
  */
 
 (function () {
-  const VERSION = 'v.4.6.0';
+  const VERSION = 'v.4.6.1';
   const MODULE = document.body.dataset.module; // inscricao | presenca | avaliacao
   const RPC_SUBMIT = { inscricao: 'public_submit_registration', presenca: 'public_submit_attendance', avaliacao: 'public_submit_evaluation' };
   const MODULE_TITLES = { inscricao: 'Formulário de Inscrição', presenca: 'Lista de Presença', avaliacao: 'Avaliação da Capacitação' };
@@ -101,13 +101,18 @@
       uf: t.uf || '',
       datas_extenso: t.datesFormatted || '',
       local: t.locationVenue || '',
+      evento: t.title || '',
       // Formulário de presença único: a sessão é o dia do envio
       sessao_label: (state.config && state.config.label) || fmt.formatDate(new Date())
     };
   }
 
+  // Evento pontual (webinar, palestra, workshop; migração 0009)
+  const isEvent = () => !!(state.training && state.training.kind === 'evento');
+
   function trainingLabel() {
     const t = state.training || {};
+    if (isEvent()) return t.title || 'Evento';
     return [t.number ? `${t.number}ª CTE` : null, t.polo ? `${t.polo}${t.uf ? ` (${t.uf})` : ''}` : null].filter(Boolean).join(' – ');
   }
 
@@ -122,6 +127,14 @@
 
   function header() {
     const v = state.vars;
+    if (isEvent()) {
+      const t = state.training || {};
+      const step = MODULE === 'presenca' ? 'Lista de Presença' : 'Inscrição';
+      return [
+        el('h1', { class: 'pub-title', text: state.config.title || `${t.title || 'Evento'} – ${step}` }),
+        el('p', { class: 'pub-subtitle pub-subtitle-strong', text: [t.eventType, v.datas_extenso, t.modality, t.workload ? `${t.workload} h` : ''].filter(Boolean).join(' · ') })
+      ];
+    }
     const base = schemaLib.FORM_SCHEMAS[MODULE === 'presenca' ? 'presenca_inscrito' : MODULE];
     const title = el('h1', { class: 'pub-title', text: state.config.title || schemaLib.fill(base.title, v) || MODULE_TITLES[MODULE] });
     if (MODULE === 'presenca') {
@@ -291,9 +304,14 @@
     if (MODULE === 'inscricao') put('email_confirm', p.email);
     put('birth_date', p.birth_date);
     put('phone', p.phone ? fmt.formatPhone(p.phone) : '');
-    const muns = schemaLib.optionsOf({ optionsFrom: 'municipalities' }, state.config);
-    const mun = p.municipality && muns.find(m => m.toLowerCase() === String(p.municipality).toLowerCase());
-    if (mun) put('municipality', mun);
+    if (state.config.nationalMunicipality) {
+      // Evento: aproveita o município do cadastro se ele tiver UF e código IBGE
+      if (p.municipality && p.uf && p.ibge_code) { put('municipality', p.municipality); put('uf', p.uf); put('ibge_code', String(p.ibge_code)); }
+    } else {
+      const muns = schemaLib.optionsOf({ optionsFrom: 'municipalities' }, state.config);
+      const mun = p.municipality && muns.find(m => m.toLowerCase() === String(p.municipality).toLowerCase());
+      if (mun) put('municipality', mun);
+    }
     put('category', p.category);
     put('role_gestao', p.role_gestao);
     put('role_cacs', p.role_cacs);
@@ -331,7 +349,44 @@
   }
 
   // ---------- campos ----------
+  // Eventos: município de qualquer lugar do Brasil, por UF + município (base do IBGE carregada só nesses formulários)
+  function nationalMunicipalityNode(field) {
+    const id = `f-${field.id}`;
+    const errId = `${id}-error`;
+    const ibge = window.IBGE_DATA || [];
+    const d = state.data;
+    const label = schemaLib.fill(schemaLib.labelOf(field, state.config), state.vars);
+    const req = field.required ? el('span', { class: 'pub-req', 'aria-hidden': 'true', text: '*' }) : null;
+    const err = el('span', { class: 'pub-error', id: errId, role: 'alert' });
+    const ufSel = el('select', { class: 'pub-select', id: `${id}-uf`, 'aria-label': 'Estado (UF)', 'aria-describedby': errId }, [
+      el('option', { value: '', text: 'Estado (UF)...' }),
+      ...[...new Set(ibge.map(m => m.u))].sort().map(u => el('option', { value: u, text: u }))
+    ]);
+    const citySel = el('select', { class: 'pub-select', id, 'aria-describedby': errId });
+    const fillCities = () => {
+      citySel.textContent = '';
+      citySel.append(el('option', { value: '', text: ufSel.value ? 'Município...' : 'Escolha primeiro o estado' }),
+        ...ibge.filter(m => m.u === ufSel.value).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR')).map(m => el('option', { value: String(m.c), text: m.n })));
+      citySel.disabled = !ufSel.value;
+    };
+    ufSel.value = d.uf || '';
+    fillCities();
+    citySel.value = d.ibge_code ? String(d.ibge_code) : '';
+    ufSel.addEventListener('change', () => { d.uf = ufSel.value; d.municipality = ''; d.ibge_code = ''; fillCities(); saveDraft(); });
+    citySel.addEventListener('change', () => {
+      const m = ibge.find(x => String(x.c) === citySel.value);
+      d.municipality = m ? m.n : ''; d.ibge_code = m ? String(m.c) : ''; d.uf = m ? m.u : ufSel.value;
+      saveDraft();
+    });
+    return el('div', { class: 'pub-field', 'data-field': field.id }, [
+      el('label', { class: 'pub-label', for: id }, [label, req]),
+      el('div', { style: 'display:grid; grid-template-columns:minmax(90px, 140px) 1fr; gap:0.5rem;' }, [ufSel, citySel]),
+      err
+    ]);
+  }
+
   function fieldNode(field) {
+    if (field.id === 'municipality' && state.config.nationalMunicipality) return nationalMunicipalityNode(field);
     const cfg = state.config;
     const id = `f-${field.id}`;
     const errId = `${id}-error`;
@@ -709,8 +764,11 @@
       el('h2', { text: res.already ? 'Presença já registrada' : 'Presença registrada' }),
       res.full_name ? el('p', { class: 'pub-attendance-name', text: res.full_name }) : null,
       el('div', { class: 'pub-attendance-time', text: `${fmt.formatDate(when)} · ${time}` }),
-      el('p', { text: [trainingLabel(), `Sessão: ${state.vars.sessao_label}`].filter(Boolean).join(' · ') }),
-      res.already ? el('p', { text: `Presença já registrada em ${state.vars.sessao_label} às ${time}. Não é preciso registrar de novo.` }) : null
+      el('p', { text: (isEvent() ? [trainingLabel()] : [trainingLabel(), `Sessão: ${state.vars.sessao_label}`]).filter(Boolean).join(' · ') }),
+      res.already ? el('p', { text: isEvent() ? 'Presença já registrada. Não é preciso registrar de novo.' : `Presença já registrada em ${state.vars.sessao_label} às ${time}. Não é preciso registrar de novo.` }) : null,
+      // Evento: a presença gera e libera o certificado na hora (migração 0009)
+      // (sem o código, por exemplo presença já registrada, mostra só o link "Meus certificados")
+      isEvent() ? certificateBlock(res) : null
     ]));
   }
 
@@ -737,6 +795,15 @@
       state.form = form;
       state.config = schemaLib.withDefaults(form.config);
       state.training = form.training || {};
+      // Eventos: base do IBGE (UF + município de todo o Brasil), carregada só quando o formulário precisa
+      if (state.config.nationalMunicipality && !window.IBGE_DATA) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = '../js/ibgeData.js'; s.onload = resolve;
+          s.onerror = () => reject(new Error('Não foi possível carregar a lista de municípios. Recarregue a página.'));
+          document.head.appendChild(s);
+        });
+      }
       buildVars();
       document.title = `${state.config.title || MODULE_TITLES[MODULE]} – CapacitaTE`;
       if (form.state !== 'aberto') return showClosed();
