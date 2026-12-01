@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Motor de Geração de Gráficos (Chart.js)
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 class ChartEngine {

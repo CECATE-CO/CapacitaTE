@@ -4783,6 +4783,12 @@ body.light-theme .forms-counter { color: var(--accent-primary-hover); }
   border-top: 1px solid var(--border-color);
 }
 
+/* Cadastro da capacitação › Tabela 1 (municípios convocados): caixa de rolagem própria; o cabeçalho já é fixo (sticky) */
+.mun-table-scroll {
+  max-height: 480px;
+  overflow: auto;
+}
+
 /* Administração › Certificados: assinaturas lado a lado e prévia da imagem sobre "papel" branco nos dois temas */
 .cert-signers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
 .cert-signer { margin: 0; }

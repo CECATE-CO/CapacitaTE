@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Roteador por Hash do Painel
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 window.CapacitaTE = window.CapacitaTE || {};

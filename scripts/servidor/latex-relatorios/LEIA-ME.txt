@@ -1,0 +1,43 @@
+CapacitaTE - Compilador LaTeX dos relatórios (PDF pronto pelo botão)
+======================================================================
+
+O que este pacote faz:
+  - sobe um container com o LaTeX (TeX Live) no mesmo servidor do Supabase;
+  - cria no gateway do Supabase (Kong) o endereço https://capacitate.transportesufg.eng.br/latex/ ;
+  - com isso, o botão "Baixar em PDF (LaTeX)" do CapacitaTE passa a entregar o PDF pronto.
+Não mexe no banco nem nos dados. Faz backup da configuração do Kong antes de alterar.
+A primeira instalação baixa cerca de 1 GB (TeX Live) e leva alguns minutos.
+O Kong é reiniciado uma vez; o site e a API ficam fora do ar por alguns segundos.
+
+PASSO A PASSO
+-------------
+
+1. Copie o arquivo latex-relatorios-servidor.zip para o servidor:
+     scp latex-relatorios-servidor.zip usuario@servidor:~/
+
+2. No servidor:
+     unzip latex-relatorios-servidor.zip
+     cd latex-relatorios-servidor
+     bash instalar-latex.sh
+
+3. No final deve aparecer:
+     Pronto. O botão "Baixar em PDF (LaTeX)" já entrega o PDF.
+
+Se algo der errado
+------------------
+- "Não achei o Supabase em ...": rode indicando a pasta do Supabase (a que tem o docker-compose.yml):
+      SUPA_DIR=/caminho/da/pasta bash instalar-latex.sh
+- "Sem permissão no Docker": rode com sudo, indicando a pasta:
+      sudo SUPA_DIR=/home/SEU_USUARIO/supabase-capacitate bash instalar-latex.sh
+- Se o endereço público não responder: o serviço está no ar (porta 8092), mas a rota /latex/ não chegou nele.
+  Confira se o Kong reiniciou bem:  cd ~/supabase-capacitate && docker compose ps kong
+  e veja os logs:                     docker compose logs --tail=50 kong
+  Para desfazer a rota, restaure o backup indicado pelo script (volumes/api/kong.yml.antes-latex-DATA)
+  e rode: docker compose restart kong
+- Para desligar o compilador:  cd ~/latex-relatorios && docker compose down
+  (o botão volta a baixar o projeto .zip para o Overleaf automaticamente)
+
+Segurança
+---------
+Só aceita usuários logados no CapacitaTE com perfil ativo. Compila um relatório por vez,
+sem executar comandos externos, e não guarda os arquivos depois de devolver o PDF.

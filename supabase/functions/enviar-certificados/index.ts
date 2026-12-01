@@ -6,7 +6,7 @@
 //     30 dias depois): a avaliação é o último passo para liberar o certificado; o e-mail leva o link do formulário.
 // É chamada a cada hora pelo pg_cron (public._request_certificate_emails) e pelo botão "Enviar agora" do painel
 // (RPC staff_send_certificate_emails). Publique com "Verify JWT" desligado.
-// Versão: v.4.5.9 (visual dos e-mails igual ao da pasta email/, por ../_shared/email.ts; o certificado vai anexo em
+// Versão: v.4.6.0 (visual dos e-mails igual ao da pasta email/, por ../_shared/email.ts; o certificado vai anexo em
 // PDF, gerado e guardado no Storage por ../_shared/certificateFile.ts quando ainda não existe; se falhar, vai só o link)
 //
 // Segurança: só age com o segredo guardado em public.app_settings ('certificates_cron_secret'), que o próprio banco

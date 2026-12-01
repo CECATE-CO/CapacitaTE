@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Administração › Pessoas e Importar base
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 (function () {

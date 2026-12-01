@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Formatos Compartilhados (telefone, data e data/hora no padrão Google Forms)
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 (function (root) {

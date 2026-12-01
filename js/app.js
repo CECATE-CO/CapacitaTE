@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Controlador Geral da Aplicação (Wizard, UI e Integração de Módulos)
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 window.icons = {
@@ -42,7 +42,7 @@ class CapacitaTEApp {
     this.currentTeamFilter = 'all';
     this.currentMasterTeamFilter = 'all';
     this.memberToDelete = null;
-    this.version = 'v.4.5.9';
+    this.version = 'v.4.6.0';
   }
 
   /**
@@ -4200,7 +4200,7 @@ class CapacitaTEApp {
     }).join('');
 
     container.innerHTML = `
-      <div class="table-responsive-wrapper">
+      <div class="table-responsive-wrapper mun-table-scroll">
         <table class="report-data-table">
           <thead>
             <tr>
@@ -10740,7 +10740,13 @@ class CapacitaTEApp {
     }
   }
 
-  async downloadDocxReport() {
+  // format: 'docx' (Word) ou 'latex' (PDF montado em LaTeX a partir do mesmo conteúdo, com sumário paginado)
+  async downloadDocxReport(format = 'docx') {
+    const latex = format === 'latex';
+    if (latex && !window.reportLatexGenerator) {
+      this.showToast('O gerador do PDF em LaTeX não está disponível.', 'error');
+      return;
+    }
     if (window.CapacitaTE && !CapacitaTE.can('relatorio', 'generate', this.currentTraining?.id)) {
       this.showToast('Você não tem permissão para gerar o relatório.', 'warning');
       return;
@@ -10801,10 +10807,11 @@ class CapacitaTEApp {
         }
       }
 
-      await window.reportDocxGenerator.generateAndDownload(this.currentTraining, this.metrics, imagesData);
+      if (latex) await window.reportLatexGenerator.generateAndDownload(this.currentTraining, this.metrics, imagesData);
+      else await window.reportDocxGenerator.generateAndDownload(this.currentTraining, this.metrics, imagesData);
     } catch (err) {
-      console.error('Erro ao gerar documento Word (.docx):', err);
-      this.showToast('Erro ao gerar documento Word: ' + (err.message || 'Falha inesperada'), 'error');
+      console.error(latex ? 'Erro ao gerar o PDF em LaTeX:' : 'Erro ao gerar documento Word (.docx):', err);
+      this.showToast((latex ? 'Erro ao gerar o PDF em LaTeX: ' : 'Erro ao gerar documento Word: ') + (err.message || 'Falha inesperada'), 'error');
     }
   }
 

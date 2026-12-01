@@ -1,0 +1,27 @@
+services:
+  latex-relatorios:
+    build: .
+    container_name: capacitate-latex
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8092:8080"
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?Informe o gateway HTTPS do Supabase}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Informe a chave publica}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Informe as origens HTTPS do site}
+    read_only: true
+    tmpfs:
+      - /tmp:size=1024m,mode=1777
+    mem_limit: 1536m
+    cpus: 2
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+# Na mesma rede do Supabase: o Kong encaminha https://<servidor>/latex/ para este serviço (instalar-latex.sh)
+networks:
+  default:
+    name: ${SUPABASE_NETWORK:-supabase_default}
+    external: true

@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Gerador de Relatório Institucional em Formato DOCX (Word)
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 // Fonte do texto do relatório Word (escolhida pelo usuário na Etapa 8; padrão institucional Times New Roman)
@@ -4532,6 +4532,18 @@ class ReportDocxGenerator {
     }
     const result = finalizer ? await finalizer.finalize(blob) : { blob, finalized: false };
     blob = result.blob;
+    // Sem o finalizador do servidor: simula a paginação do Word no navegador e grava as páginas no sumário e nos
+    // índices (js/reportPagination.js). Se falhar, segue com as páginas estimadas.
+    let localPages = false;
+    if (!result.finalized && window.reportPagination) {
+      try {
+        const local = await window.reportPagination.finalize(blob);
+        blob = local.blob;
+        localPages = Object.keys(local.pages || {}).length > 0;
+      } catch (e) {
+        console.warn('Paginação local do sumário não concluída; seguem as páginas estimadas.', e);
+      }
+    }
     if (blob) {
       const coverInfo = this.formatCoverTrainingInfo(training);
       const url = URL.createObjectURL(blob);
@@ -4546,8 +4558,10 @@ class ReportDocxGenerator {
     }
     window.app?.showToast(result.finalized
       ? 'Relatório baixado com sumário e índices atualizados!'
-      : 'Relatório baixado com páginas estimadas. A finalização dos índices no servidor ainda não foi ativada.',
-    result.finalized ? 'success' : 'warning');
+      : localPages
+        ? 'Relatório baixado com as páginas do sumário e dos índices calculadas.'
+        : 'Relatório baixado com páginas estimadas. A finalização dos índices no servidor ainda não foi ativada.',
+    result.finalized || localPages ? 'success' : 'warning');
     return blob;
   }
 

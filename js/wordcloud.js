@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Gerador de Nuvens de Palavras Qualitativas Artísticas
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  */
 
 class WordCloudEngine {

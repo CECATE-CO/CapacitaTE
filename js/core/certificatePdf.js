@@ -5,7 +5,7 @@
  * de emissão, URL de validação e QR Code. Os dados vêm da RPC public_certificate (migração 0007).
  * Usado pela página pública publico/certificado.html, pela Avaliação (lista de certificados) e pela
  * Administração › Certificados (pré-visualização do modelo).
- * Versão: v.4.5.9
+ * Versão: v.4.6.0
  * O mesmo layout é gerado no servidor por supabase/functions/_shared/certificatePdf.ts (Edge Functions, PDF automático
  * guardado no Storage): ao mudar o layout aqui, mude lá também (scripts/testes-certificado-servidor.mjs compara os dois).
  */

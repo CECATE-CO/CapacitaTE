@@ -5,7 +5,49 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 01/12/2026 · versão **v.4.5.9** · `develop` e `main` iguais.
+Última atualização: 01/12/2026 · versão **v.4.6.0** · branch ativa desta alteração: `main` (local, AGUARDANDO TESTE INTERNO; não commitar antes da liberação do usuário).
+
+**v.4.6.0 (01/12/2026) — reaplica sobre a v.4.5.9 as mudanças que estavam só no computador do usuário (antes numeradas v.4.5.6 e v.4.5.7, números que o remoto passou a usar para outras versões):**
+- **Relatório em PDF via LaTeX** (feito sobre a v.4.5.5 e trazido para cá): relatório em PDF via
+LaTeX, com sumário e índices paginados corretamente. Decisão tomada com o usuário: o LaTeX não corrige o sumário do Word
+(convertido para Word, o sumário volta a ser um campo que o Word precisa recalcular); por isso a opção é gerar o PDF.
+- Botão "Baixar em PDF (LaTeX)" na Geração do Relatório (`app.downloadDocxReport('latex')`, mesma preparação de dados e
+  gráficos do Word).
+- `js/reportLatexGenerator.js` converte o próprio .docx gerado por `reportDocxGenerator.js` em LaTeX (XeLaTeX): seções
+  com margens próprias, cabeçalhos e rodapés (fancyhdr), capa e tabelas de layout (tabular com alturas exatas e
+  sombreamento), tabelas de dados (longtable, cabeçalho repetido, mesclagens, bordas por célula), imagens, legendas e
+  títulos. Sumário, índice de figuras e de tabelas: `\addcontentsline` + `\@starttoc`, com as páginas reais. Assim,
+  qualquer mudança no conteúdo do Word vale para o PDF.
+- Sem `APP_ENV.REPORT_LATEX_URL`: baixa `NNCTE_Relatório_LaTeX.zip` (main.tex, img/, latexmkrc e LEIA-ME.txt) para o
+  Overleaf (compilador XeLaTeX) ou `latexmk -xelatex`. Com a URL: envia ao serviço `scripts/servidor/latex-relatorios`
+  (Docker + TeX Live, mesma autenticação do finalizador, sem shell-escape, openin/openout restritos) e baixa o PDF.
+  `atualizar-env.js` aceita `REPORT_LATEX_URL`.
+- Validação: o .tex gerado de um relatório sintético completo (com fotos, apêndices e tabelas mescladas) passou na
+  checagem estrutural (chaves, ambientes, imagens, comandos). A compilação real não foi feita no ambiente do agente,
+  porque o download de um motor LaTeX foi bloqueado; o teste de compilação fica com o usuário (exemplo em
+  `Downloads/exemplo-relatorio-latex.zip`).
+- 1º teste do usuário no Overleaf: falhou porque o Overleaf compilou com pdfLaTeX (ignorou o latexmkrc) e o preâmbulo
+  exigia fontspec. Corrigido: o preâmbulo usa `iftex` (pdfLaTeX: T1 + utf8 + tgtermes/tgheros; XeLaTeX: fontspec) e
+  `clean()` troca ou remove caracteres que o pdfLaTeX não imprime (havia emoji nas respostas da 16ª).
+- 2º teste: o usuário confirmou que o relatório da 16ª saiu perfeito no Overleaf.
+- PDF pronto pelo sistema: o botão consulta `<Supabase>/latex/health` (ou `REPORT_LATEX_URL`). Com o serviço no ar,
+  compila e baixa o PDF; sem ele, ou se a compilação falhar, baixa o .zip. `instalar-latex.sh` sobe o container
+  `capacitate-latex` na rede do Supabase e cria a rota `/latex/` no Kong (backup do kong.yml); não exige mudança no
+  túnel da Cloudflare. Limite de 90 s, por causa dos 100 s da Cloudflare. Pacote para quem administra o servidor:
+  `Downloads/latex-relatorios-servidor.zip`. Ainda NÃO instalado no servidor.
+- Sumário do Word mais preciso sem servidor (`js/reportPagination.js`): se o finalizador do servidor não estiver ativo,
+  o download do Word simula a paginação no navegador e grava as páginas nos campos PAGEREF (sumário, índice de figuras
+  e de tabelas). Regras medidas no Word (modo 15) por automação COM: entre parágrafos vale o MAIOR entre o "depois" e o
+  "antes"; o "antes" some no topo de página por quebra natural; linha só de imagem = altura da imagem; a marca de
+  parágrafo (11 pt) pode aumentar a última linha (células com texto 10 pt); tabelas sem estilo têm margem interna
+  ZERO; ajuste automático = largura preferida, alargando só a coluna em que uma palavra inteira não cabe;
+  `white-space: normal` (o espaço da quebra não ocupa largura); texto do navegador ~1,6% mais largo que o do Word
+  (`WIDTH_SCALE` = 1,016, faixa válida de 1,2% a 2,0%). Validação contra o Word: 5 documentos (sintético, 16ª,
+  18ª, 20ª e uma variante em Arial), 123 entradas de sumário/índices, ANTES 90 erradas, AGORA 0; 400 contagens de
+  linhas de parágrafo, todas iguais. O .docx final abre no Word e exibe os números certos sem atualizar campos.
+  Cerca de 3 s por relatório.
+
+- **Caixa de rolagem da Tabela 1:** Cadastro da capacitação › Tabela 1 (municípios convocados) com caixa de rolagem própria (`.mun-table-scroll`, até 480 px; cabeçalho fixo), para listas longas como "Brasil (todos os estados)" (pedido do usuário).
 
 **v.4.5.9 (01/12/2026) — portas do ambiente local (pedido do usuário):**
 - **CapacitaTE roda na porta 8100** (`python -m http.server 8100` ou `npx serve . -l 8100`, abrir `http://localhost:8100/`). **A PNITE roda na 8000**: o agente nunca usa, ocupa nem encerra processos nessa porta. Regra nova em `.agents/rules/guidelines.md` §3.5 e resumo no `CLAUDE.md`.
