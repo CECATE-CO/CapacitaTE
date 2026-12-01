@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Módulo Avaliação (formulário, taxa de resposta, médias por item e respostas)
- * Versão: v.4.5.6
+ * Versão: v.4.5.7
  */
 
 (function () {
@@ -111,7 +111,7 @@
         c.toast(`${r.data.issued_now} certificado(s) novo(s); ${r.data.total} no total.`, 'success');
         c.rerender();
       }) }),
-      el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: !notStored.length, text: `Guardar PDFs no Supabase (${notStored.length})`, onclick: storeAll }),
+      el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: !notStored.length, text: `Guardar PDFs no Supabase (${notStored.length})`, title: 'O servidor já guarda o PDF sozinho quando o certificado é liberado; use para os que ficaram sem arquivo', onclick: storeAll }),
       el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: !notSent.length, text: `Enviar por e-mail com o PDF (${notSent.length})`, onclick: () => sendEmails(notSent, 'Certificados por e-mail') }),
       el('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Rodada automática agora', title: 'Antecipa a rodada de hora em hora: certificados pendentes e lembretes da avaliação', onclick: run(async () => {
         const { error: err } = await c.client().rpc('staff_send_certificate_emails');
@@ -122,7 +122,7 @@
     box.append(
       el('div', { class: 'forms-toolbar' }, [el('h3', { class: 'forms-section-title', text: `Certificados (${liberados.length} liberados de ${certs.length})` }), c.searchBox(v => { term = v; draw(); }, 'Buscar por nome ou CPF')]),
       el('p', { class: 'admin-muted', style: 'margin:0 0 0.7rem;' }, [
-        'O certificado é gerado na presença ou na avaliação e liberado na hora em que a pessoa responde à avaliação. O PDF fica guardado no Supabase (Storage) ao baixar, ao enviar por e-mail ou pelo botão "Guardar PDFs". A pessoa também baixa os certificados em ',
+        'Tudo é automático: o certificado é gerado na presença ou na avaliação e liberado na hora em que a pessoa responde à avaliação; nesse momento o servidor gera o PDF, guarda no Supabase (Storage) e envia por e-mail com o PDF anexo. Os botões acima servem só para registros anteriores aos certificados ou para refazer os PDFs depois de trocar o modelo. A pessoa também baixa os certificados em ',
         el('a', { href: publicPage, target: '_blank', rel: 'noopener', class: 'cert-link', text: publicPage }), ', com o CPF e um código enviado ao e-mail.'
       ]),
       actions, progress,

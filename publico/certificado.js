@@ -6,11 +6,11 @@
  * e, se ainda não houver arquivo guardado, gera o PDF aqui com o mesmo modelo.
  * Funções do servidor: public_certificate (0007), public_certificate_request_code, public_certificate_verify_code e
  * public_certificates_by_token (0008).
- * Versão: v.4.5.6
+ * Versão: v.4.5.7
  */
 
 (function () {
-  const VERSION = 'v.4.5.6';
+  const VERSION = 'v.4.5.7';
   const NETWORK_ERROR = 'Não foi possível consultar. Verifique sua conexão e tente novamente.';
   const CONTACTS = 'Dúvidas: WhatsApp (62) 3209-6723 · Instagram @cecate.co · https://cecate.fct.ufg.br/';
   const cpfLib = CapacitaTE.cpf;
@@ -80,8 +80,8 @@
   }
   const trainingDates = (t) => (t && (t.datesFormatted || pdf.datePhrase(t).replace(/^(no dia|nos dias|de|em) /, ''))) || '';
 
-  // PDF guardado no Supabase (Storage), entregue pela Edge Function certificados. Sem arquivo guardado (ou sem a
-  // função), devolve false e o PDF é gerado aqui mesmo, com o mesmo modelo.
+  // PDF guardado no Supabase (Storage), entregue pela Edge Function certificados (que gera e guarda o arquivo se ainda
+  // não existir). Se a função falhar, devolve false e o PDF é gerado aqui mesmo, com o mesmo modelo.
   async function downloadStored(code) {
     try {
       const base = SUPABASE_CONFIG.url.replace(/\/+$/, '');

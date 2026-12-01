@@ -1,20 +1,21 @@
 // CapacitaTE - Edge Function certificados (migração 0008): PDF guardado no Storage e envio por e-mail pela equipe.
-// Versão: v.4.5.6
+// Versão: v.4.5.7
 //
-// O PDF é gerado no navegador pelo modelo do certificado (js/core/certificatePdf.js) e guardado pelo painel no bucket
-// privado "certificados" (<capacitação>/<código>.pdf). Esta função:
+// O PDF fica no bucket privado "certificados" (<capacitação>/<código>.pdf). Desde a v.4.5.7 o próprio servidor gera e
+// guarda o arquivo (../_shared/certificateFile.ts) assim que o certificado é liberado; o painel ainda pode regerar
+// ("Guardar PDFs no Supabase"). Esta função:
 //   { action: 'stored', code }   → { path, filename } do arquivo guardado (link assinado de 5 min, sem o endereço do
 //                                  servidor: o navegador completa com a URL pública) ou { stored: false }.
+//                                  Sem arquivo ainda, gera e guarda na hora (só certificado liberado).
 //                                  Público: o código (32 hex) é o mesmo do link do e-mail e do QR Code do certificado.
 //   { action: 'email', codes }   → { sent, failed }  Equipe (Authorization: Bearer <sessão>, editar a Avaliação da
-//                                  capacitação). Envia o certificado com o PDF guardado em anexo (ou só o link,
-//                                  se ainda não houver arquivo). Até 10 por chamada.
+//                                  capacitação). Envia o certificado com o PDF em anexo (gerado e guardado se ainda
+//                                  não houver arquivo; se a geração falhar, vai só o link). Até 10 por chamada.
 // Publique com "Verify JWT" desligado. Ambiente: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (já existem),
 // GMAIL_USER, GMAIL_APP_PASSWORD e, opcionais, MAIL_FROM e PUBLIC_SITE_URL.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { SITE, esc, layout, maskCpf, send } from '../_shared/email.ts';
-
-const BUCKET = 'certificados';
+import { esc, layout, maskCpf, send } from '../_shared/email.ts';
+import { BUCKET, certificateReleased, ensureCertificatePdf, pdfAttachment, siteUrl as siteOf } from '../_shared/certificateFile.ts';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -28,22 +29,8 @@ const db = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth
 type Cert = { id: string; code: string; cpf: string; training_id: string; full_name: string | null; pdf_path: string | null; [k: string]: any };
 
 const capOf = (t: { number?: number | null; polo?: string; uf?: string } | null) => [t && t.number ? `${t.number}ª Capacitação em Transporte Escolar` : 'Capacitação em Transporte Escolar', t && t.polo ? `${t.polo}${t.uf ? `/${t.uf}` : ''}` : ''].filter(Boolean).join(' – ');
-// Mesmo nome do PDF gerado no navegador (js/core/certificatePdf.js, fileName)
-const fileName = (c: Cert, number?: number | null) => {
-  const name = String(c.full_name || 'participante').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `certificado-${number ? `${number}CTE-` : ''}${name || 'participante'}.pdf`;
-};
-
-async function released(c: Cert) {
-  const { count } = await db.from('evaluations').select('id', { count: 'exact', head: true }).eq('training_id', c.training_id).eq('cpf', c.cpf);
-  return (count || 0) > 0;
-}
-
-async function siteUrl() {
-  const { data } = await db.from('app_settings').select('value').eq('key', 'public_base_url').maybeSingle();
-  const v = String((data && data.value) || '').replace(/\/+$/, '');
-  return v && !/github\.io/i.test(v) ? v : SITE;
-}
+const released = (c: Cert) => certificateReleased(db, c);
+const siteUrl = () => siteOf(db);
 
 const permCache = new WeakMap<Request, Map<string, boolean>>();
 async function staffCan(req: Request, trainingId: string) {
@@ -74,9 +61,8 @@ async function emailCertificate(c: Cert) {
   const email = person && person.email;
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('sem e-mail válido no cadastro');
   const attachments = [];
-  if (c.pdf_path) {
-    const { data, error } = await db.storage.from(BUCKET).download(c.pdf_path);
-    if (!error && data) attachments.push({ filename: fileName(c, t && t.number), content: new Uint8Array(await data.arrayBuffer()), contentType: 'application/pdf' });
+  try { attachments.push(pdfAttachment(await ensureCertificatePdf(db, c))); } catch (e) {
+    await db.from('audit_log').insert({ action: 'certificate.pdf_error', module_key: 'avaliacao', training_id: c.training_id, target: maskCpf(c.cpf), details: { message: String(e).slice(0, 300) } });
   }
   const cap = capOf(t);
   const url = `${await siteUrl()}/publico/certificado.html?c=${c.code}`;
@@ -104,10 +90,11 @@ Deno.serve(async (req) => {
       const code = String(body.code || '').trim().toLowerCase();
       if (!/^[0-9a-f]{32}$/.test(code)) return json({ error: 'Código de certificado inválido.' }, 400);
       const { data: c } = await db.from('certificates').select('*').eq('code', code).maybeSingle();
-      if (!c || !c.pdf_path || !(await released(c as Cert))) return json({ stored: false });
-      const { data: t } = await db.from('trainings').select('number').eq('id', c.training_id).maybeSingle();
-      const filename = fileName(c as Cert, t && t.number);
-      const { data, error } = await db.storage.from(BUCKET).createSignedUrl(c.pdf_path, 300, { download: filename });
+      if (!c || !(await released(c as Cert))) return json({ stored: false });
+      let file;
+      try { file = await ensureCertificatePdf(db, c as Cert); } catch (_e) { return json({ stored: false }); }
+      const filename = file.filename;
+      const { data, error } = await db.storage.from(BUCKET).createSignedUrl(file.path, 300, { download: filename });
       if (error || !data) return json({ stored: false });
       return json({ stored: true, path: data.signedUrl.replace(/^https?:\/\/[^/]+/, ''), filename });
     }

@@ -4,7 +4,7 @@
  * 0007). As imagens das assinaturas são tratadas no navegador (fundo transparente, recorte) e guardadas no modelo.
  * Um modelo novo vale só para os certificados emitidos daqui em diante: os já emitidos mantêm a versão com que foram
  * gerados (a assinatura já feita não muda). O modelo inicial já vem com as assinaturas de Daniela e Willer.
- * Versão: v.4.5.6
+ * Versão: v.4.5.7
  */
 
 (function () {

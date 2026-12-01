@@ -6,7 +6,8 @@
 //     30 dias depois): a avaliação é o último passo para liberar o certificado; o e-mail leva o link do formulário.
 // É chamada a cada hora pelo pg_cron (public._request_certificate_emails) e pelo botão "Enviar agora" do painel
 // (RPC staff_send_certificate_emails). Publique com "Verify JWT" desligado.
-// Versão: v.4.5.6 (visual dos e-mails igual ao da pasta email/, por ../_shared/email.ts)
+// Versão: v.4.5.7 (visual dos e-mails igual ao da pasta email/, por ../_shared/email.ts; o certificado vai anexo em
+// PDF, gerado e guardado no Storage por ../_shared/certificateFile.ts quando ainda não existe; se falhar, vai só o link)
 //
 // Segurança: só age com o segredo guardado em public.app_settings ('certificates_cron_secret'), que o próprio banco
 // envia. A lista vem da função _pending_certificate_emails (service_role) e cada certificado é enviado uma vez
@@ -15,7 +16,8 @@
 // Segredos, os mesmos da enviar-confirmacao: GMAIL_USER, GMAIL_APP_PASSWORD e, opcionais, MAIL_FROM e PUBLIC_SITE_URL.
 // Limite por execução: app_settings 'certificates_per_run' (padrão 15; o Gmail aceita ~500 por dia).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
-import { SITE, esc, layout, send } from '../_shared/email.ts';
+import { type Attachment, SITE, esc, layout, send } from '../_shared/email.ts';
+import { type CertRow, ensureCertificatePdf, pdfAttachment } from '../_shared/certificateFile.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -76,12 +78,20 @@ Deno.serve(async (req) => {
     const cap = capOf(c);
     const url = `${base}/publico/certificado.html?c=${c.code}`;
     const first = String(c.full_name || '').split(/\s+/)[0] || 'participante';
+    const attachments: Attachment[] = [];
+    try {
+      const { data: full } = await db.from('certificates').select('*').eq('id', c.id).single();
+      if (full) attachments.push(pdfAttachment(await ensureCertificatePdf(db, full as CertRow, { site: base })));
+    } catch (e) {
+      await db.from('audit_log').insert({ action: 'certificate.pdf_error', module_key: 'avaliacao', target: c.code.slice(0, 8).toUpperCase(), details: { message: String(e).slice(0, 300) } });
+    }
     const html = layout('Seu certificado está disponível',
-      `Olá, ${esc(first)}! Obrigado pela participação na <strong>${esc(cap)}</strong>${c.dates ? ` (${esc(c.dates)})` : ''}. O seu certificado já pode ser baixado.`,
+      `Olá, ${esc(first)}! Obrigado pela participação na <strong>${esc(cap)}</strong>${c.dates ? ` (${esc(c.dates)})` : ''}. ` +
+        (attachments.length ? 'O seu certificado segue anexo a este e-mail, em PDF, e também pode ser baixado pelo botão abaixo.' : 'O seu certificado já pode ser baixado.'),
       [], `Se o botão não funcionar, copie e cole este endereço no navegador: <span style="word-break:break-all;">${esc(url)}</span>`, {},
       { to: c.email, button: ['Baixar meu certificado', url], preheader: `Certificado da ${cap}` });
     try {
-      await send(c.email, `Seu certificado – ${cap}`, html);
+      await send(c.email, `Seu certificado – ${cap}`, html, attachments);
       await db.from('certificates').update({ email_sent_at: new Date().toISOString(), email_status: 'enviado' }).eq('id', c.id);
       await db.from('audit_log').insert({ action: 'certificate.email', module_key: 'avaliacao', target: c.code.slice(0, 8).toUpperCase() });
       sent++;

@@ -5,7 +5,17 @@
 > escrita pelo usuário; vale sobre os PDFs). Para a futura migração a um Supabase local: `.agents/specs/migracao-supabase-local.md`. Ele registra o que já foi feito, o que está aplicado no Supabase,
 > o que falta e as decisões tomadas com o usuário. **Atualize-o a cada versão.**
 
-Última atualização: 30/11/2026 · versão **v.4.5.6** · feita direto na `main` e copiada na `develop` (pedido do usuário).
+Última atualização: 01/12/2026 · versão **v.4.5.7** · `develop` e `main` iguais.
+
+**v.4.5.7 (01/12/2026) — PDF do certificado gerado, guardado e anexado pelo servidor, sem ninguém clicar (pedido do usuário: "a emissão tem que ser automática"):**
+- A emissão já era automática (gatilhos da 0007 na presença e na avaliação). O que dependia do painel era o PDF: agora as Edge Functions geram o arquivo com o mesmo modelo, guardam no bucket `certificados` e registram `pdf_path/pdf_at`.
+- `supabase/functions/_shared/certificatePdf.ts`: porte de `js/core/certificatePdf.js` com o mesmo layout (decodificador de PNG próprio para as assinaturas; QR Code por `_shared/qrcode.js`, cópia de `js/vendor/qrcode.min.js`). **Ao mudar o layout de um, mude o outro**; `scripts/testes-certificado-servidor.mjs` compara os dois byte a byte.
+- `supabase/functions/_shared/certificateFile.ts` (`ensureCertificatePdf`): devolve o PDF guardado ou gera e guarda. O fundo vem de `<site>/assets/certificado/fundo.js` (reserva: GitHub `main`), guardado em memória.
+- Onde roda: `enviar-confirmacao` (confirmação da avaliação = certificado liberado, agora com o **PDF anexo**), `enviar-certificados` (rodada de hora em hora, com anexo) e `certificados` (`stored` gera se faltar; `email` da equipe). Se a geração falhar, o e-mail vai só com o link e fica `certificate.pdf_error` no `audit_log`.
+- Painel: texto da Avaliação › Certificados explica que tudo é automático; os botões "Emitir para todos" e "Guardar PDFs" ficam para registros anteriores aos certificados ou para refazer PDFs depois de trocar o modelo.
+- **Servidor (01/12, com o usuário):** `confirmation_function_url` ainda apontava para o projeto antigo (`tjvhbkhttxbjajcznfrp.supabase.co`, "Couldn't resolve host name") e foi corrigido à mão para `http://kong:8000/...`; e-mail de inscrição confirmado. Migrações 0007 e 0008 aplicadas pelo SQL Editor. Presenças anteriores à 0007 não têm certificado (usar "Emitir para todos").
+- Validações: `testes-certificado-servidor.mjs` 17/17 (PDF do servidor idêntico ao do navegador em 4 casos sem assinatura; PNG das assinaturas; PNG RGBA com filtros 0–4), PDF com assinaturas conferido visualmente; testes 34/34 e 16/16; Edge Functions empacotadas com esbuild. **Não executado no servidor.**
+- **Pendente do usuário:** rodar `atualizar-servidor.sh` (copia as funções novas, inclusive `_shared/certificatePdf.ts`, `certificateFile.ts` e `qrcode.js`); conferir `certificates_function_url` = `http://kong:8000/functions/v1/enviar-certificados` e o job `capacitate-certificados` (pg_cron); testar respondendo a uma avaliação.
 
 **v.4.5.6 (30/11/2026) — login no padrão da PNITE, e-mails novos e certificados com código por e-mail e PDF no Storage (pedidos do usuário, em cima dos certificados do José da v.4.5.4):**
 - **Histórico:** em paralelo, a `develop` recebeu um sistema de certificados próprio (commit `d82c5aa`, "v.4.4.7", guardado no branch local `backup/v4.4.7-certificados-proprios`). Ao sincronizar, a `main` já tinha o do José (v.4.5.3–v.4.5.5). Decisão do usuário: manter a base do José e acrescentar o que faltava; a `develop` volta a ser igual à `main`.
@@ -262,7 +272,7 @@ na pasta dele); atualizar este backlog em toda versão.
 | Relatório (assistente de 12 etapas, modo cadastro) | `js/app.js` (`openWizard(id, passo, { mode })`) + `js/modules/relatorio/module.js` |
 | Páginas públicas | `publico/` (motor `publico.js`, esquema em `js/core/formSchema.js`) |
 | SQL | `supabase/migrations/0001…0008` e `supabase/schema.sql` (tudo menos a 0005, idempotente) |
-| Edge Functions | `supabase/functions/admin-invite-user`, `enviar-confirmacao`, `enviar-certificados`, `certificados` e `_shared/` |
+| Edge Functions | `supabase/functions/admin-invite-user`, `enviar-confirmacao`, `enviar-certificados`, `certificados` e `_shared/` (`email.ts`, `certificatePdf.ts`, `certificateFile.ts`, `qrcode.js`) |
 | Modelos de e-mail do Auth | `email/` (publicados pela Vercel; ver `email/README.md`) |
 | Testes | `scripts/testes-core.html` (+ `node scripts/testes-core.js`), `scripts/validar-exportacao.html` (servidor local) |
 

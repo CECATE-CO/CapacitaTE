@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CapacitaTE - atualiza um Supabase próprio JÁ INSTALADO, sem apagar dados (v.4.5.6)
+# CapacitaTE - atualiza um Supabase próprio JÁ INSTALADO, sem apagar dados (v.4.5.7)
 #   - copia as Edge Functions (_shared, enviar-confirmacao, enviar-certificados, admin-invite-user, certificados)
 #   - aplica as migrações 0006, 0007 (certificados) e 0008 (código por e-mail, PDF no Storage); todas idempotentes
 #   - acerta os endereços em app_settings (funções pela rede interna do docker e site na Vercel)
