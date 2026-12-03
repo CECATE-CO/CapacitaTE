@@ -1,5 +1,5 @@
 // CapacitaTE - Certificado em PDF gerado no servidor (Edge Functions), sem biblioteca
-// Versão: v.4.6.1
+// Versão: v.4.6.2
 //
 // Porte de js/core/certificatePdf.js (navegador) com o MESMO layout: página A4 paisagem, fundo do modelo do CECATE-CO
 // (JPEG de assets/certificado/fundo.js), texto em Times (WinAnsi, com acentos), assinaturas (PNG com transparência),

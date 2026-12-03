@@ -3,8 +3,8 @@
  * (passo 2), importação de respostas de planilha, pendências de importação e certificados (migração 0009).
  * O evento é um registro de trainings com kind = 'evento': os formulários, as respostas e os certificados usam as
  * mesmas tabelas e telas das capacitações (CapacitaTE.formModules). O certificado sai na confirmação da presença.
- * Nenhum e-mail automático: a seção "Envio por e-mail" está preparada, mas desligada.
- * Versão: v.4.6.1
+ * Nenhum e-mail automático: envio manual em lote ou individual na seção "Envio por e-mail".
+ * Versão: v.4.6.2
  */
 
 (function () {
@@ -307,7 +307,7 @@
       if (tab === 'inscricao' || tab === 'presenca') await F.renderEmbedded(tab, body, ev.id);
       else if (tab === 'importar') renderImport(body, ev, canEdit);
       else if (tab === 'pendencias') await renderIssues(body, ev, canEdit);
-      else if (tab === 'email') await renderEmail(body, ev);
+      else if (tab === 'email') await renderEmail(body, ev, canEdit);
       else await renderSummary(body, ev, forms, canEdit);
     } catch (err) {
       body.textContent = '';
@@ -551,21 +551,82 @@
     }
   }
 
-  // ---------- envio por e-mail (preparado, desligado) ----------
-  async function renderEmail(body, ev) {
+  // ---------- envio manual por e-mail ----------
+  const emailJobs = new Set();
+  async function renderEmail(body, ev, canEdit) {
     const res = await client().rpc('staff_event_certificates', { p_training: ev.id });
     if (res.error) throw res.error;
     const items = (res.data && res.data.items) || [];
-    const withEmail = items.filter(c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '')).length;
-    const sent = items.filter(c => c.email_sent_at).length;
+    const validEmail = c => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || '');
+    const controls = [];
+    const progress = el('p', { class: 'admin-muted', role: 'status', 'aria-live': 'polite' });
+    const results = el('div', { class: 'admin-muted', role: 'status' });
+    const summary = el('p', { class: 'admin-muted' });
+    const refresh = () => {
+      summary.textContent = `${items.length} certificado(s); ${items.filter(validEmail).length} com e-mail válido; ${items.filter(c => c.email_sent_at).length} já enviado(s).`;
+      controls.forEach(({ button, cert }) => {
+        button.disabled = !canEdit || emailJobs.has(ev.id) || (cert ? !validEmail(cert) : !items.some(c => validEmail(c) && !c.email_sent_at));
+        button.textContent = cert ? (cert.email_sent_at ? 'Reenviar e-mail' : 'Enviar e-mail') : `Enviar certificados pendentes (${items.filter(c => validEmail(c) && !c.email_sent_at).length})`;
+      });
+    };
+    async function sendCertificates(selected) {
+      if (!canEdit || emailJobs.has(ev.id) || !selected.length) return;
+      const message = selected.length === 1
+        ? `Enviar o certificado de ${selected[0].full_name} para ${selected[0].email}?`
+        : `Enviar ${selected.length} certificados por e-mail, com o PDF anexo?`;
+      if (!window.confirm(message)) return;
+      emailJobs.add(ev.id);
+      refresh();
+      results.textContent = '';
+      progress.textContent = 'Enviando certificados… Mantenha esta aba aberta.';
+      let sent = 0; let failed = 0;
+      try {
+        const result = await CapacitaTE.certificateStore.email(selected.map(c => c.code), (ok, errors, total) => {
+          sent = ok; failed = errors;
+          progress.textContent = `${ok + errors} de ${total} processado(s): ${ok} enviado(s), ${errors} falha(s).`;
+        });
+        result.failed.forEach(f => results.append(el('p', { text: `${f.name || f.code}: ${f.error}` })));
+        toast(`${result.sent} e-mail(s) enviado(s); ${result.failed.length} falha(s).`, result.failed.length ? 'warning' : 'success');
+      } catch (err) {
+        results.textContent = `Envio interrompido após ${sent} envio(s) confirmado(s) e ${failed} falha(s). ${errMsg(err)} Confira a situação antes de tentar novamente.`;
+        toast('Envio interrompido. Confira os detalhes na tela.', 'error');
+      } finally {
+        // Reconsulta o estado persistido, inclusive após falha no meio de um lote.
+        try {
+          const latest = await client().rpc('staff_event_certificates', { p_training: ev.id });
+          if (latest.error) throw latest.error;
+          const byCode = new Map(((latest.data && latest.data.items) || []).map(c => [c.code, c]));
+          items.forEach(c => Object.assign(c, byCode.get(c.code) || {}));
+          rows.forEach(({ cert, status }) => { status.textContent = cert.email_sent_at ? `Enviado em ${fmtDateTime(cert.email_sent_at)}` : validEmail(cert) ? 'Pendente' : 'Sem e-mail válido'; });
+          emailJobs.delete(ev.id);
+          refresh();
+        } catch (err) {
+          emailJobs.delete(ev.id);
+          results.append(el('p', { text: `Não foi possível atualizar a situação: ${errMsg(err)} Reabra esta aba antes de enviar novamente.` }));
+          // Mantém os controles bloqueados até uma nova consulta.
+        }
+      }
+    }
+    const batch = el('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => sendCertificates(items.filter(c => validEmail(c) && !c.email_sent_at)) });
+    controls.push({ button: batch });
+    const rows = items.map(cert => {
+      const status = el('td', { text: cert.email_sent_at ? `Enviado em ${fmtDateTime(cert.email_sent_at)}` : validEmail(cert) ? 'Pendente' : 'Sem e-mail válido' });
+      const button = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => sendCertificates([cert]) });
+      controls.push({ button, cert });
+      return { cert, status, node: el('tr', {}, [el('td', { text: cert.full_name || '—' }), el('td', { text: cert.email || '—' }), status, el('td', {}, button)]) };
+    });
+    const search = el('input', { type: 'search', class: 'form-control', placeholder: 'Buscar participante por nome ou e-mail', 'aria-label': 'Buscar participante por nome ou e-mail', oninput: () => {
+      const term = search.value.trim().toLocaleLowerCase('pt-BR');
+      rows.forEach(({ cert, node }) => { node.hidden = !`${cert.full_name || ''} ${cert.email || ''}`.toLocaleLowerCase('pt-BR').includes(term); });
+    } });
+    refresh();
     body.append(el('div', { class: 'glass-card forms-section', style: 'border-left:4px solid var(--accent-amber);' }, [
       el('h3', { class: 'forms-section-title', text: 'Envio dos certificados por e-mail' }),
-      el('p', { text: 'Preparado para acionamento manual futuro. Para eventos, nenhum e-mail é enviado automaticamente: nem na inscrição, nem na presença, nem na emissão do certificado.' }),
-      el('ul', { class: 'admin-muted', style: 'margin:0.3rem 0 0.9rem 1.1rem;' }, [
-        el('li', { text: `${items.length} certificado(s) emitido(s); ${withEmail} com e-mail válido; ${sent} já enviado(s).` }),
-        el('li', { text: 'Quando for liberado, o envio será em lotes, com o PDF anexo e o link de "Meus certificados".' })
-      ]),
-      el('div', { class: 'admin-actions' }, el('button', { type: 'button', class: 'btn btn-secondary btn-sm', disabled: true, title: 'Desativado: o envio em lote ainda não foi liberado', text: `Enviar certificados por e-mail (${withEmail}) — desativado` }))
+      el('p', { text: 'Envio manual com PDF anexo e link para acessar o certificado. O lote inclui apenas os certificados com e-mail válido ainda não enviados. Para enviar ou reenviar a uma pessoa, use a lista abaixo.' }),
+      summary,
+      !canEdit ? el('p', { class: 'admin-muted', text: 'É necessária permissão de edição de eventos para enviar certificados.' }) : null,
+      el('div', { class: 'admin-actions' }, batch), progress, results, search,
+      F.table(['Participante', 'E-mail', 'Situação', 'Ação'], rows.map(r => r.node), 'Nenhum certificado emitido.')
     ]));
   }
 

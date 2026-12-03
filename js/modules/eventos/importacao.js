@@ -6,7 +6,7 @@
  * - CPF inválido não entra: vira pendência com todos os dados, para correção depois (admin_import_event).
  * - Estado em texto livre ("Minas Gerais", "MG", "Ubaí - MG") vira a sigla; o município é casado com a base do IBGE.
  * Função pura (sem rede): parse(linhas, ibge) → { rows, issues, stats }. Usada pela página Eventos e pelos testes.
- * Versão: v.4.6.1
+ * Versão: v.4.6.2
  */
 
 (function (root) {

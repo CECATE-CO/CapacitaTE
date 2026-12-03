@@ -1,6 +1,6 @@
 /**
  * CapacitaTE - Administração › Auditoria (últimos 200 eventos)
- * Versão: v.4.6.1
+ * Versão: v.4.6.2
  */
 
 (function () {

@@ -1,5 +1,5 @@
 // CapacitaTE - PDF do certificado guardado no Storage, gerado automaticamente pelo servidor
-// Versão: v.4.6.1
+// Versão: v.4.6.2
 //
 // ensureCertificatePdf(db, certificado): devolve o PDF guardado no bucket privado "certificados"
 // (<capacitação>/<código>.pdf); se ainda não houver arquivo, gera com o modelo do certificado (certificatePdf.ts),

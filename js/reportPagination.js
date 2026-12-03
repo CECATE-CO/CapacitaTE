@@ -6,7 +6,7 @@
  * mede no navegador e distribui pelas páginas com as regras do Word ("manter com o próximo", "manter linhas juntas",
  * quebras de página, linha que não se divide). Depois grava as páginas encontradas nos campos PAGEREF do .docx.
  * É usado quando o finalizador do servidor (scripts/servidor/finalizador-relatorios) não está configurado.
- * Versão: v.4.6.1
+ * Versão: v.4.6.2
  */
 
 (function (root) {

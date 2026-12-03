@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><title>Testes de envio de certificados de eventos</title>
+<link rel="stylesheet" href="../css/style.css">
+<body style="padding:32px;overflow:auto"><h1>Certificados de eventos — testes locais</h1><pre id="result">Executando…</pre><main id="screen"></main>
+<script>
+// Dados fictícios. Nenhuma chamada ao Supabase ou SMTP é realizada.
+window.CapacitaTE = { registerModule() {}, formats: { formatDateTime: v => v }, cpf: { mask: v => v } };
+window.app = { showToast() {} };
+let records, calls, fail, offline, deniedRefresh, rpcCount;
+const reset = () => {
+  records = [
+    { code:'a', full_name:'Ana Participante', email:'ana@example.org' },
+    { code:'b', full_name:'Bruno Participante', email:'bruno@example.org', email_sent_at:'2026-12-03' },
+    { code:'c', full_name:'Carla Participante', email:'inválido' },
+    { code:'d', full_name:'Daniel Participante', email:'daniel@example.org' }
+  ]; calls=[]; fail=false; offline=false; deniedRefresh=false; rpcCount=0;
+};
+CapacitaTE.supabaseClient = { get: () => ({ rpc: async () => {
+  rpcCount++;
+  return deniedRefresh && rpcCount>1 ? {error:new Error('Sem conexão')} : {data:{items:structuredClone(records)}};
+} }) };
+CapacitaTE.certificateStore = { email: async (codes, progress) => {
+  calls.push(codes); await new Promise(r=>setTimeout(r,5));
+  if(offline) throw new Error('Conexão interrompida');
+  const failed = fail ? [{code:'d',name:'Daniel Participante',error:'Falha simulada'}] : [];
+  records.filter(c=>codes.includes(c.code)&&!failed.some(f=>f.code===c.code)).forEach(c=>c.email_sent_at='2026-12-03');
+  progress(codes.length-failed.length,failed.length,codes.length);
+  return {sent:codes.length-failed.length,failed};
+} };
+window.confirm = () => true;
+</script>
+<script src="../js/modules/formularios/base.js"></script>
+<script type="module">
+const source = await (await fetch('../js/modules/eventos/module.js')).text();
+// Expõe a função apenas neste teste, sem ampliar a API do aplicativo.
+(0,eval)(source.replace('_internal: { renderList,','_internal: { renderEmail, renderList,'));
+const render = CapacitaTE.eventsUI._internal.renderEmail;
+const screen = document.querySelector('#screen');
+let checks=0;
+const check = (condition,label) => { if(!condition) throw new Error(label); checks++; };
+const buttons=()=>[...screen.querySelectorAll('button')];
+const mount=async(edit=true)=>{screen.replaceChildren();await render(screen,{id:'teste'},edit);};
+const settle=()=>new Promise(r=>setTimeout(r,40));
+try {
+ reset(); await mount();
+ check(buttons()[0].textContent.includes('(2)'),'Lote deve excluir enviados e inválidos');
+ check(buttons()[3].disabled,'E-mail inválido bloqueado');
+ buttons()[0].click(); buttons()[1].click(); await settle();
+ check(calls.length===1 && calls[0].join() === 'a,d','Lote pendente e bloqueio de duplo clique');
+ check(buttons()[0].disabled,'Sem pendentes após envio');
+ check(screen.textContent.includes('2 de 2 processado(s)'),'Progresso');
+ buttons()[2].click(); await settle();
+ check(calls[1].join()==='b','Reenvio individual');
+ reset(); await mount(); buttons()[1].click(); await settle();
+ check(calls[0].join()==='a','Envio individual');
+ reset(); await mount(false);
+ check(buttons().every(b=>b.disabled),'Sem permissão bloqueado');
+ reset(); await mount(); window.confirm=()=>false; buttons()[0].click(); await settle();
+ check(calls.length===0,'Cancelamento'); window.confirm=()=>true;
+ reset(); fail=true; await mount(); buttons()[0].click(); await settle();
+ check(screen.textContent.includes('Falha simulada') && buttons()[0].textContent.includes('(1)'),'Falha parcial e pendência');
+ reset(); offline=true; await mount(); buttons()[0].click(); await settle();
+ check(screen.textContent.includes('Envio interrompido') && !buttons()[0].disabled,'Falha de rede');
+ reset(); deniedRefresh=true; await mount(); buttons()[0].click(); await settle();
+ check(buttons().every(b=>b.disabled) && screen.textContent.includes('Reabra esta aba'),'Falha de atualização bloqueia novo envio');
+ reset(); await mount();
+ const search=screen.querySelector('input'); search.value='Bruno';search.dispatchEvent(new Event('input'));
+ check([...screen.querySelectorAll('tbody tr')].filter(r=>!r.hidden).length===1,'Busca individual');
+ reset(); records=[];await mount();check(buttons()[0].disabled,'Lista vazia');
+ reset();await mount();
+ if(location.search.includes('light')) document.body.classList.add('light-theme');
+ document.querySelector('#result').textContent=`PASS: ${checks}/${checks} testes. Nenhum e-mail real enviado.`;
+} catch(e) {document.querySelector('#result').textContent='FAIL: '+e.stack;}
+</script></body></html>

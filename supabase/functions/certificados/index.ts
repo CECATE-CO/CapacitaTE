@@ -1,5 +1,5 @@
 // CapacitaTE - Edge Function certificados (migração 0008): PDF guardado no Storage e envio por e-mail pela equipe.
-// Versão: v.4.6.1
+// Versão: v.4.6.2
 //
 // O PDF fica no bucket privado "certificados" (<capacitação>/<código>.pdf). Desde a v.4.5.7 o próprio servidor gera e
 // guarda o arquivo (../_shared/certificateFile.ts) assim que o certificado é liberado; o painel ainda pode regerar
@@ -9,8 +9,8 @@
 //                                  Sem arquivo ainda, gera e guarda na hora (só certificado liberado).
 //                                  Público: o código (32 hex) é o mesmo do link do e-mail e do QR Code do certificado.
 //   { action: 'email', codes }   → { sent, failed }  Equipe (Authorization: Bearer <sessão>, editar a Avaliação da
-//                                  capacitação). Envia o certificado com o PDF em anexo (gerado e guardado se ainda
-//                                  não houver arquivo; se a geração falhar, vai só o link). Até 10 por chamada.
+//                                  capacitação, ou editar Eventos). Envia com o PDF em anexo (gerado se necessário).
+//                                  Em eventos, falha do PDF impede o envio; capacitações mantêm o link. Até 10 por chamada.
 // Publique com "Verify JWT" desligado. Ambiente: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (já existem),
 // GMAIL_USER, GMAIL_APP_PASSWORD e, opcionais, MAIL_FROM e PUBLIC_SITE_URL.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -43,7 +43,9 @@ async function staffCan(req: Request, trainingId: string) {
       const user = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } });
       const { data: u } = await user.auth.getUser(jwt);
       if (u && u.user) {
-        const { data, error } = await user.rpc('has_perm', { p_module: 'avaliacao', p_action: 'edit', p_training: trainingId });
+        const { data: training, error: trainingError } = await db.from('trainings').select('kind').eq('id', trainingId).maybeSingle();
+        if (trainingError || !training) return false;
+        const { data, error } = await user.rpc('has_perm', { p_module: training.kind === 'evento' ? 'eventos' : 'avaliacao', p_action: 'edit', p_training: trainingId });
         ok = !error && data === true;
       }
     }
@@ -54,17 +56,25 @@ async function staffCan(req: Request, trainingId: string) {
 
 async function emailCertificate(c: Cert) {
   if (!(await released(c))) throw new Error('ainda não liberado (falta a avaliação)');
-  const [{ data: person }, { data: t }] = await Promise.all([
+  const [{ data: person, error: personError }, { data: t, error: trainingError }] = await Promise.all([
     db.from('people').select('full_name, email').eq('cpf', c.cpf).maybeSingle(),
-    db.from('trainings').select('number, polo, uf, data').eq('id', c.training_id).maybeSingle()
+    db.from('trainings').select('number, polo, uf, kind, data').eq('id', c.training_id).maybeSingle()
   ]);
-  const email = person && person.email;
+  if (personError || trainingError) throw personError || trainingError;
+  if (!t) throw new Error('Evento ou capacitação não encontrado.');
+  let email = person && person.email;
+  if (t && t.kind === 'evento') {
+    const { data: attendance, error } = await db.from('attendance').select('email').eq('training_id', c.training_id).eq('cpf', c.cpf).order('submitted_at', { ascending: false }).limit(1).maybeSingle();
+    if (error) throw error;
+    email = (attendance && attendance.email) || email;
+  }
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('sem e-mail válido no cadastro');
   const attachments = [];
   try { attachments.push(pdfAttachment(await ensureCertificatePdf(db, c))); } catch (e) {
+    if (t && t.kind === 'evento') throw new Error('Não foi possível anexar o PDF. Nenhum e-mail foi enviado.');
     await db.from('audit_log').insert({ action: 'certificate.pdf_error', module_key: 'avaliacao', training_id: c.training_id, target: maskCpf(c.cpf), details: { message: String(e).slice(0, 300) } });
   }
-  const cap = capOf(t);
+  const cap = t && t.kind === 'evento' ? String(t.data?.title || 'Evento') : capOf(t);
   const url = `${await siteUrl()}/publico/certificado.html?c=${c.code}`;
   const first = String((person && person.full_name) || c.full_name || '').split(/\s+/)[0] || 'participante';
   const dates = t && t.data && t.data.datesFormatted;
@@ -74,7 +84,8 @@ async function emailCertificate(c: Cert) {
     [], `Você também pode baixá-lo a qualquer momento pelo botão acima. Se ele não funcionar, copie e cole no navegador: <span style="word-break:break-all;">${esc(url)}</span>`, {},
     { to: email, button: ['Baixar meu certificado', url], preheader: `Certificado da ${cap}` });
   await send(email, `Seu certificado – ${cap}`, html, attachments);
-  await db.from('certificates').update({ email_sent_at: new Date().toISOString(), email_status: 'enviado' }).eq('id', c.id);
+  const { error: savedError } = await db.from('certificates').update({ email_sent_at: new Date().toISOString(), email_status: 'enviado' }).eq('id', c.id);
+  if (savedError) throw new Error('E-mail enviado, mas não foi possível registrar o envio. Confira antes de reenviar.');
   await db.from('audit_log').insert({ action: 'certificate.email', module_key: 'avaliacao', training_id: c.training_id, target: maskCpf(c.cpf), details: { anexo: attachments.length > 0 } });
 }
 
@@ -101,8 +112,12 @@ Deno.serve(async (req) => {
 
     if (body.action === 'email') {
       const codes: string[] = (Array.isArray(body.codes) ? body.codes : []).slice(0, 10).map((x: unknown) => String(x).trim().toLowerCase());
-      const { data: list } = await db.from('certificates').select('*').in('code', codes);
+      const { data: list, error: listError } = await db.from('certificates').select('*').in('code', codes);
+      if (listError) throw listError;
       let sent = 0; const failed: { code: string; name: string | null; error: string }[] = [];
+      for (const code of codes) {
+        if (!(list || []).some((c: Cert) => c.code === code)) failed.push({ code, name: null, error: 'Certificado não encontrado' });
+      }
       for (const c of (list || []) as Cert[]) {
         if (!(await staffCan(req, c.training_id))) { failed.push({ code: c.code, name: c.full_name, error: 'sem permissão' }); continue; }
         try { await emailCertificate(c); sent++; } catch (e) { failed.push({ code: c.code, name: c.full_name, error: String((e as Error).message || e).slice(0, 200) }); }
